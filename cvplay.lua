@@ -88,6 +88,21 @@ mp.observe_property("time-pos", "number", function(_, t)
     end
 end)
 
+-- Sharpening (1.0.90; off unless chosen, when CVPLAY_SHARPEN is the sharpener's file): only for
+-- low-quality videos, checked again for each one. HD is left alone: little to gain, more work.
+local sharpener = os.getenv("CVPLAY_SHARPEN")
+if sharpener and sharpener ~= "" then
+    local TALLEST = 576
+    local sharpening = false
+    mp.observe_property("video-params/h", "number", function(_, h)
+        local want = h ~= nil and h > 0 and h <= TALLEST
+        if want ~= sharpening then
+            sharpening = want
+            mp.set_property_native("glsl-shaders", want and {sharpener} or {})
+        end
+    end)
+end
+
 -- Inside the CleanView Play window (CVPLAY_REMOTE set): mpv's own keys are all off, and a key
 -- or click on the picture is passed to the window, whose big buttons do the same things.
 if os.getenv("CVPLAY_REMOTE") then

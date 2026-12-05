@@ -55,6 +55,18 @@ touch", then "keeping clean view as a save program only add a play now feature f
   `get_player()` downloads mpv once (shinchiro's Windows build, the newest from GitHub's
   API, else `PLAYER_FALLBACK`) into `app\bin\mpv`, unpacked with Windows' own `tar.exe`
   (it reads .7z). `PlayError`/`Moved` messages are shown to her as they are.
+- **Sharpening while it plays** (1.0.90, 2026-11-30; the owner: "Yes, build them"): "Sharpening:
+  Off / Cartoons / Live action" under the steps (`SHARPEN_NAMES`, saved as `sharpen`; off unless
+  chosen). `cvplay.play(sharpen=)` puts the file from `SHARPENERS` in `CVPLAY_SHARPEN`, and
+  cvplay.lua sets mpv's `glsl-shaders` only for videos up to 576 lines tall. It's chosen by hand:
+  Play can't tell a cartoon from live action. `cvsharp_cartoon.glsl` is Anime4K v4.0.1 and
+  `cvsharp_live.glsl` is ArtCNN v1.6.2 C4F16_DS, both with their licences. **Merging CleanView:
+  keep both in version.json's `files`**, with cvplay.py, cvplay.lua and cvopenwith.py. The owner
+  left NVIDIA's RTX Video out (2026-11-30). Only compared in still pictures made with ffmpeg:
+  not yet tried in the player, and smooth playing isn't checked on any PC.
+  `test_play_sharpen.py` starts no player and opens no window. The owner's PC has crashed with a
+  graphics error: warn the owner, have them save their work and get a yes before any graphics
+  test or the full tests.
 - `cvplay.lua` (inside mpv): per file, on `on_preloaded`, picks the sound track by
   `ff-index`, sets `af`/`vf` and the title; on `time-pos` it jumps past a cut (a frame early;
   a cut to the end goes to the next video). Dragging the seek bar into a cut jumps past it.

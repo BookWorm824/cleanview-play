@@ -669,6 +669,10 @@ def clock(secs):
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+# sharpening while it plays (cvplay.SHARPENERS; "off" isn't one, so nothing is added)
+SHARPEN_NAMES = {"off": "Off", "cartoon": "Cartoons", "live": "Live action"}
+
+
 class Watching(tk.Frame):
     """The player's window (the owner, 2026-11-14: "Play inside CleanView Play", "Simpler,
     bigger buttons", "less ability to get info on the screen", mpv's subtitle button "should
@@ -846,7 +850,8 @@ class Watching(tk.Frame):
         def go():
             try:
                 proc = cvplay.play(self.entries, exe, wid=wid, extra=self.extra,
-                                   start_at=start_at)
+                                   start_at=start_at,
+                                   sharpen=getattr(self.app, "sharpen", None))
                 remote = cvplay.Remote(proc.pipe, proc)
             except Exception as ex:
                 tb = traceback.format_exc()
@@ -1059,6 +1064,9 @@ class App(tk.Tk):
         self._fit_window()
         self.theme = "dark" if self._load_settings().get("theme") == "dark" else "light"
         use_theme(self.theme)
+        self.sharpen = self._load_settings().get("sharpen")
+        if self.sharpen not in SHARPEN_NAMES:
+            self.sharpen = "off"
         self.configure(bg=BG)
         self.after(80, self._title_bar)
         set_icon(self)
@@ -1610,6 +1618,26 @@ class App(tk.Tk):
                           command=lambda n=name: self._set_text_size(n))
         m.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() - self._px(90))
 
+    def _sharpen_menu(self, widget):
+        m = tk.Menu(self, tearoff=0)
+        m.add_command(label="Only for old, low-quality videos", state="disabled")
+        for key, name in SHARPEN_NAMES.items():
+            m.add_command(label=("✓ " if key == self.sharpen else "    ") + name,
+                          command=lambda k=key: self._set_sharpen(k))
+        m.add_command(label="If it plays jerkily, choose Off", state="disabled")
+        m.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() - self._px(130))
+
+    def _set_sharpen(self, key):
+        """Sharpen low-quality videos while they play (1.0.90, the owner): off unless chosen.
+        Followed the next time something is played."""
+        if key not in SHARPEN_NAMES or key == self.sharpen:
+            return
+        self.sharpen = key
+        self._save_settings()
+        link = getattr(self, "sharpen_link", None)
+        if link is not None and link.winfo_exists():
+            link.label.config(text=f"Sharpening: {SHARPEN_NAMES[key]}")
+
     def _set_theme(self, name):
         """Light or dark, from the button under the steps: the start page is built again in
         that look (as a new text size does), keeping the videos chosen and every tick."""
@@ -1702,6 +1730,10 @@ class App(tk.Tk):
                                    lambda: self._text_size_menu(self.size_link), icon="text",
                                    size=9, fg=MUTED, bold=False)
         self.size_link.pack(anchor="w", pady=X(3))
+        self.sharpen_link = look.link(extras, f"Sharpening: {SHARPEN_NAMES[self.sharpen]}",
+                                      lambda: self._sharpen_menu(self.sharpen_link),
+                                      icon="eye", size=9, fg=MUTED, bold=False)
+        self.sharpen_link.pack(anchor="w", pady=X(3))
         look.link(extras, "Check for updates", lambda: self._check_update(manual=True),
                   icon="refresh", size=9, fg=MUTED, bold=False).pack(anchor="w", pady=X(3))
         # short enough for the column at any text size (1.18.158: "Send what CleanView Save
@@ -2571,6 +2603,7 @@ class App(tk.Tk):
             keep.update(open_sections=sorted(getattr(self, "_open_sections", ()) or ()))
             keep.update(save_to=getattr(self, "save_to", None))
             keep.update(theme=getattr(self, "theme", "light"))
+            keep.update(sharpen=getattr(self, "sharpen", "off"))
             keep.update(profile=self.profile, profiles=self.profiles, text_size=self.text_size,
                         at_once=getattr(self, "at_once", None) or
                         self._load_settings().get("at_once"))

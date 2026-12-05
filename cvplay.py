@@ -47,6 +47,9 @@ SCRIPT = HERE / "cvplay.lua"
 PLAYER_DIR = HERE / "bin" / "mpv"
 LIST_ENV = "CVPLAY_LIST"            # where the player script finds the list (cvplay.lua)
 REMOTE_ENV = "CVPLAY_REMOTE"        # set: keys and clicks go to the window (cvplay.lua)
+SHARPEN_ENV = "CVPLAY_SHARPEN"      # set: the sharpener for low-quality videos (cvplay.lua)
+# Off unless chosen (1.0.90, the owner). Only for videos up to 576 lines tall (cvplay.lua).
+SHARPENERS = {"cartoon": HERE / "cvsharp_cartoon.glsl", "live": HERE / "cvsharp_live.glsl"}
 
 # mpv for Windows: the builds mpv's own site points to. The newest is looked up; if GitHub
 # won't say, this one is used.
@@ -669,10 +672,11 @@ def command(exe, list_path, paths, wid=None, pipe=None):
     return cmd + ["--"] + [str(p) for p in paths]
 
 
-def play(entries, exe=None, wid=None, extra=(), start_at=None):
+def play(entries, exe=None, wid=None, extra=(), start_at=None, sharpen=None):
     """Play these videos one after another with their mutes and skips, inside the window `wid`
     if given (extra: more mpv options, for tests). start_at=(which video, seconds): carry on
-    from there (Play now pressed again after changing ticks, 1.0.13). Returns the process;
+    from there (Play now pressed again after changing ticks, 1.0.13). sharpen: one of
+    SHARPENERS, or None for off (1.0.90). Returns the process;
     `proc.pipe` is the name to reach it by (see Remote)."""
     exe = exe or player()
     if exe is None:
@@ -690,6 +694,10 @@ def play(entries, exe=None, wid=None, extra=(), start_at=None):
     stop()
     pipe = pipe_name()
     env = dict(os.environ, **{LIST_ENV: str(list_path), REMOTE_ENV: "1"})
+    env.pop(SHARPEN_ENV, None)
+    shader = SHARPENERS.get(sharpen)
+    if shader is not None and shader.exists():      # missing: it just plays without it
+        env[SHARPEN_ENV] = str(shader)
     cmd = command(exe, list_path, [e["path"] for e in entries], wid, pipe)
     at = cmd.index("--")
     cmd[at:at] = list(extra) + ([f"--playlist-start={first}"] if first else [])

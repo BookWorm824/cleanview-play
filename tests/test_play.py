@@ -344,7 +344,7 @@ class OnTheReviewPage(unittest.TestCase):
         """Play now with a stand-in player: returns what it was asked to play."""
         played = []
 
-        def play(entries, exe=None, wid=None, extra=(), start_at=None):
+        def play(entries, exe=None, wid=None, extra=(), start_at=None, sharpen=None):
             played.append((entries, exe, wid))
             self.started_at = start_at
             return FakeProc()
@@ -575,7 +575,7 @@ class OnTheReviewPage(unittest.TestCase):
         # long just to say a file is there
         where = []
 
-        def play(entries, exe=None, wid=None, extra=(), start_at=None):
+        def play(entries, exe=None, wid=None, extra=(), start_at=None, sharpen=None):
             where.append(threading.current_thread() is threading.main_thread())
             return FakeProc()
         with mock.patch.object(ui.cvplay, "player", lambda: Path("mpv.exe")), \
@@ -594,7 +594,7 @@ class OnTheReviewPage(unittest.TestCase):
         # Stop pressed while it's still starting: the player that turns up is closed
         gate, made = threading.Event(), []
 
-        def play(entries, exe=None, wid=None, extra=(), start_at=None):
+        def play(entries, exe=None, wid=None, extra=(), start_at=None, sharpen=None):
             gate.wait(5)
             made.append(FakeProc())
             return made[-1]
@@ -733,7 +733,7 @@ class JustWatching(unittest.TestCase):
     def watch(self, paths, answer=None):
         played, asked = [], []
 
-        def play(entries, exe=None, wid=None, extra=(), start_at=None):
+        def play(entries, exe=None, wid=None, extra=(), start_at=None, sharpen=None):
             played.append(entries)
             return FakeProc()
 
