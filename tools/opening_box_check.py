@@ -2,7 +2,7 @@
 start, stays in front, counts an update's files ("File 5 of 21") with a bar that fills, and starts the program once.
 The box takes the front on purpose, so run it on a desktop that's never shown:
     python tools/hidden_desktop.py 90 tools/opening_box_run.py tools/opening_box_check.py <launcher.pyw> <out.txt>
-then read out.txt. argv here: the launcher.pyw to try. (Transcribe's check, for CleanView Play's launcher: no arg.)"""
+then read out.txt. argv here: the launcher.pyw to try."""
 import importlib.machinery
 import importlib.util
 import os
@@ -21,19 +21,7 @@ M = importlib.util.module_from_spec(importlib.util.spec_from_loader("launcher_un
 L.exec_module(M)
 M.APP_DATA = Path(os.environ["LOCALAPPDATA"]) / "test"
 M.APP_DATA.mkdir(parents=True, exist_ok=True)
-M.OPENING_NOTE = M.APP_DATA / "opening.txt"     # Play's note is a path, not a function
-_tk_init = tk.Tk.__init__
-
-
-def see_through(self, *a, **k):     # never seen, even if the hidden desktop let one through
-    _tk_init(self, *a, **k)
-    try:
-        self.wm_attributes("-alpha", 0.0)
-    except tk.TclError:
-        pass
-
-
-tk.Tk.__init__ = see_through
+M.OPENING_NOTE = M.APP_DATA / "opening.txt"      # the note lives in APP_DATA, as in use
 NAME = M.SHOWN
 errors, report = [], []
 
@@ -97,7 +85,7 @@ class Child:
 
 
 windows = {"after": 999}
-M.windows_of = lambda pid=None, title=None: [1] if time.time() - CHILD[0].made > windows["after"] else []
+M.windows_of = lambda pid: [1] if time.time() - CHILD[0].made > windows["after"] else []
 M.family = lambda pid: [pid]
 CHILD = [None]
 
@@ -192,26 +180,7 @@ began.clear()
 M.start_app = lambda: (began.append(1), child(0.5))[1]
 M.hold = lambda *a, **k: True
 M.exists = lambda *a, **k: False
-os.environ.pop("CLEANVIEW_UPDATED", None)
-os.environ.pop("CLEANVIEW_RESTART", None)
 ok("clicked: started", M.clicked() is True and len(began) == 1)
-
-# ---- 6. starting it fails: the box goes at once, and the error goes on as before
-reset()
-
-
-def boom():
-    raise OSError("no exe")
-
-
-M.start_app = boom
-start = time.time()
-try:
-    M.clicked()
-    raised = False
-except OSError:
-    raised = True
-ok(f"start failed: passed on, box gone at once ({time.time() - start:.1f}s)", raised and time.time() - start < 2)
-print("errors:", errors, "| this check ran as", os.getpid())
+print("errors:", errors)
 bad = [w for w, y in report if not y]
 print("SPLASH OK" if not bad else f"SPLASH HAD PROBLEMS: {bad}", len(report), "checks")

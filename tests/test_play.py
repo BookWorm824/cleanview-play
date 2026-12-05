@@ -1280,7 +1280,8 @@ class OpeningBox(unittest.TestCase):
     def test_on_top_and_named_as_opening(self):
         seen = self.boxed({"CLEANVIEW_UPDATED": ""})
         self.assertEqual(seen["title"], ["Opening CleanView"])
-        self.assertEqual(seen["top"], [True])
+        self.assertTrue(seen["top"])                 # on top, and kept there (1.18.179)
+        self.assertEqual(set(seen["top"]), {True})
         # since 1.18.128 the box's title and its "Please wait" line are text too
         self.assertIn("This can take a few seconds.", seen["said"])
         self.assertIn("Opening CleanView…", seen["said"])

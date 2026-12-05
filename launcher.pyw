@@ -546,9 +546,25 @@ def still_opening():
     return proc
 
 
+BOX_ERROR = "opening_box_error.txt"   # in APP_DATA: why the opening box couldn't open, if it couldn't
+
+
+def _box_failed(ex):
+    """Note why the opening box couldn't open (CleanView opens all the same)."""
+    try:
+        import time
+        import traceback
+        APP_DATA.mkdir(parents=True, exist_ok=True)
+        (APP_DATA / BOX_ERROR).write_text(
+            f"{time.strftime('%Y-%m-%d %H:%M:%S')} {ex}\n\n{traceback.format_exc()}",
+            encoding="utf8")
+    except Exception:
+        pass
+
+
 def _new_tk(tries=3):
-    """A Tk window, tried again if Tcl won't start (now and then on the owner's PC: "Can't find a
-    usable init.tcl"; CleanListen's way)."""
+    """A Tk window, tried again if Tcl won't start at once (now and then on the owner's PC,
+    in CleanListen: "Can't find a usable init.tcl")."""
     import time
     import tkinter as tk
     for n in range(tries):
@@ -560,32 +576,55 @@ def _new_tk(tries=3):
             time.sleep(0.4)
 
 
-def splash(child, most=SPLASH_MOST, begin=None, started=None):
-    """A small "Opening CleanView..." window until CleanView's own window is up (or it has
-    stopped, or `most` seconds; while an update is fetched, `UPDATING_MOST`). The update says
-    how far it's got and that it opens by itself.
-    The owner, 2026-12-05 (from the CleanListen chat, for every program): "when opening a
+def _to_front(root):
+    """The opening box in front of everything (tests that draw it where she can see put
+    nothing in front: they replace this)."""
+    import tkinter as tk
+    try:
+        root.attributes("-topmost", True)
+        root.lift()
+        root.focus_force()
+    except tk.TclError:
+        return
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.WinDLL("user32").SetForegroundWindow(int(root.wm_frame(), 16))
+        except Exception:
+            pass
+
+
+def _keep_on_top(root):
+    """Kept on top while it's up, without taking her typing away again."""
+    import tkinter as tk
+    try:
+        root.attributes("-topmost", True)
+        root.lift()
+    except tk.TclError:
+        pass
+
+
+def splash(child, most=SPLASH_MOST, begin=None):
+    """A small "Opening CleanView..." box until CleanView's own window is up (or it has
+    stopped, or `most` seconds; while an update is fetched, `UPDATING_MOST`). An update says
+    "Updating CleanView...", what it's getting, "File 5 of 21" with a bar that fills, and
+    that it opens by itself.
+    The owner, 2026-12-05 (in the CleanListen chat, for every program): "when opening a
     program, i want the small window that comes up to come to the front of the desktop. and if
-    there is an update i want it to say updating x of x ... i want the little screen to come up
-    right away when clicking on a program. now when you click and the program has an update, it
-    can wait a while for the little screen and look stuck". So, as CleanListen's: the box comes
-    up first and stays in front of everything until CleanView's window is up; `begin` (making
-    or re-stamping CleanView Play.exe, which Windows then looks over: it can take a while)
-    starts CleanView beside it, so the box keeps moving; and an update shows "File 5 of 21"
-    with a bar that fills. begin returns the started process (None: it couldn't be started
-    apart, and the box closes). started: a list the begin thread is kept in, so whoever
-    called can wait for it if the box itself fails."""
+    there is an update i want it to say updating x of x for however many files. i want the
+    little screen to come up right away when clicking on a program. now when you click and the
+    program has an update, it can wait a while for the little screen and look stuck". So the
+    box shows first and stays in front until CleanView's window is up, and `begin` (which
+    starts CleanView and returns it, as start_app; making or changing CleanView.exe, and
+    Windows looking it over, can take a while) runs beside it so the box keeps moving; None
+    from it closes the box."""
     import re
     import threading
     import time
     import tkinter as tk
     from tkinter import ttk
     root = _new_tk()
-    # not the program's own title, so it's never taken for the program's window (CleanListen's
-    # way); in front of other windows while it's up (1.0.9; the owner, after an update: "it
-    # didn't say anything to let me know what it was doing", "could it have the little opening
-    # box that says the program like the others but also its updating")
-    root.title(f"Opening {SHOWN}")
+    root.title(f"Opening {SHOWN}")   # not CleanView's own title, so bring_forward can't take it
     try:                # the logo for every window of this program, and for this one
         root.iconbitmap(default=str(HERE / "cleanview.ico"))
         root.iconbitmap(str(HERE / "cleanview.ico"))
@@ -618,41 +657,25 @@ def splash(child, most=SPLASH_MOST, begin=None, started=None):
                   f"{(root.winfo_screenheight() - h) // 2 - 40}")
     state = {"child": child, "started": time.time(), "counting": False}
 
-    def to_front():
-        """In front of everything, and kept there until CleanView's own window is up."""
-        try:
-            root.attributes("-topmost", True)
-            root.lift()
-            root.focus_force()
-        except tk.TclError:
-            return
-        if os.name == "nt":
-            try:
-                import ctypes
-                ctypes.WinDLL("user32").SetForegroundWindow(int(root.wm_frame(), 16))
-            except Exception:
-                pass
-    to_front()
-    root.update()
-    if begin is not None:          # started beside the box, which keeps moving meanwhile
-        import gc
-        gc.collect()               # old window parts tidied here: never from the other thread
-        state["child"] = None
-        begun = state["begun"] = []
-        state["thread"] = threading.Thread(target=lambda: begun.append(begin()), daemon=True,
-                                           name="start CleanView")
-        if started is not None:
-            started.append(state["thread"])
-        state["thread"].start()
-
-    def shown(child):
+    def shown(proc):
         try:                       # CleanView's window may come to the front itself
             import ctypes
-            for p in family(child.pid):
+            for p in family(proc.pid):
                 ctypes.WinDLL("user32").AllowSetForegroundWindow(p)
         except Exception:
             pass
-    if child is not None:
+
+    _to_front(root)
+    root.update()
+    if begin is not None:          # started beside the box, which keeps moving meanwhile
+        import gc
+        gc.collect()               # old window parts are tidied here: never from the other thread
+        state["child"] = None
+        state["begun"] = []
+        state["thread"] = threading.Thread(target=lambda: state["begun"].append(begin()),
+                                           daemon=True, name="start CleanView")
+        state["thread"].start()
+    else:
         shown(child)
 
     def check():
@@ -667,14 +690,14 @@ def splash(child, most=SPLASH_MOST, begin=None, started=None):
                 root.after(100, check)      # still being started
                 return
             state["child"] = state["begun"][0]
-            if state["child"] is None:      # couldn't start it apart: it runs here instead
+            if state["child"] is None:      # couldn't start it apart: it runs in this process
                 bar.stop()
                 root.destroy()
                 return
             state["started"] = time.time()
             shown(state["child"])
-        child = state["child"]
-        wins = windows_of(child.pid)
+        proc = state["child"]
+        wins = windows_of(proc.pid)
         if wins:                # its window is up: hand it the front, then go
             try:
                 import ctypes
@@ -686,16 +709,17 @@ def splash(child, most=SPLASH_MOST, begin=None, started=None):
         except OSError:
             text = ""
         updating = text.startswith(UPDATING)
-        if child.poll() is not None or wins or \
+        if proc.poll() is not None or wins or \
                 time.time() - state["started"] > (UPDATING_MOST if updating else most):
             bar.stop()
             root.destroy()
             return
+        _keep_on_top(root)
         if text and text != state.get("note"):
             state["note"] = text
             got = re.search(r"\((\d+) of (\d+)\)\s*$", text) if updating else None
             said.set(re.sub(r"\s*\(\d+ of \d+\)\s*$", "", text) if got else text)
-            title.set(f"{UPDATING} {SHOWN}…" if updating else f"Opening {SHOWN}…")
+            title.set(f"{UPDATING} {SHOWN}\u2026" if updating else f"Opening {SHOWN}\u2026")
             wait.set(f"Please wait: {SHOWN} opens by itself when it's done." if updating
                      else "")
             if got:             # a bar that fills, file by file
@@ -712,10 +736,12 @@ def splash(child, most=SPLASH_MOST, begin=None, started=None):
                 bar.start(12)
                 state["counting"] = False
         root.after(200, check)
-    root.after(100, check)
-    root.mainloop()
-    if state.get("thread") is not None:     # started (or not) before this says so: never twice
-        state["thread"].join()
+    try:
+        root.after(100, check)
+        root.mainloop()
+    finally:        # it's started (or not) before this says so, even if the box broke: never twice
+        if state.get("thread") is not None:
+            state["thread"].join()
 
 
 LAUNCHER_CHANGED = False      # the update brought a new launcher.pyw
@@ -1111,45 +1137,18 @@ def clicked():
         OPENING_NOTE.unlink(missing_ok=True)
     except OSError:
         pass
-    got, threads, failed = [], [], []
+    started = []
 
     def begin():
-        try:
-            got.append(start_app())
-        except Exception as e:     # the box closes at once; it goes on as it did before
-            got.append(None)
-            failed.append(e)
-        return got[0]
+        started.append(start_app())
+        return started[0]
     try:
-        splash(None, begin=begin, started=threads)     # the box first, then CleanView (1.0.92)
-    except Exception:          # no box for it: CleanView opens all the same
-        for t in threads:      # already being started: wait for it, never start it twice
-            t.join()
-    if not got:                # the box couldn't open before it was started
+        splash(None, begin=begin)     # the box first, then CleanView (the owner, 2026-12-05)
+    except Exception as ex:    # no box for it: CleanView opens all the same, and why is noted
+        _box_failed(ex)
+    if not started:            # the box couldn't open before it was started
         begin()
-    if failed:
-        raise failed[0]
-    return got[0] is not None
-
-
-OPEN_THESE = APP_DATA / "open_these.json"   # files sent with "Open with" (1.0.9)
-
-
-def hand_over(args):
-    """Files sent from File Explorer's "Open with CleanView Play" (cvopenwith.py): written
-    down for the window, which plays them as they are (CleanView.pyw: _check_open_these),
-    whether it's open already or just opening."""
-    import time
-    paths = [a for a in args if a != APP_PART and os.path.isfile(a)]
-    if not paths:
-        return
-    try:
-        APP_DATA.mkdir(parents=True, exist_ok=True)
-        tmp = OPEN_THESE.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"at": time.time(), "paths": paths}), encoding="utf8")
-        os.replace(tmp, OPEN_THESE)
-    except OSError:
-        pass
+    return started[0] is not None
 
 
 if __name__ == "__main__":

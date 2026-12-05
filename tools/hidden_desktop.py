@@ -40,11 +40,11 @@ def shown():
 
 
 most = float(sys.argv[1])
-desk = user.CreateDesktopW("CleanViewPlayTest", None, None, 0, 0x10000000, None)
+desk = user.CreateDesktopW("CleanViewSaveTest", None, None, 0, 0x10000000, None)
 if not desk:
     sys.exit("no hidden desktop: %d" % ctypes.get_last_error())
 si, pi = SI(), PI()
-si.cb, si.desktop, si.flags, si.show = ctypes.sizeof(SI), "WinSta0\\CleanViewPlayTest", 0, 0
+si.cb, si.desktop, si.flags, si.show = ctypes.sizeof(SI), "WinSta0\\CleanViewSaveTest", 0, 0
 line = ctypes.create_unicode_buffer(subprocess.list2cmdline([sys.executable, "-B", *sys.argv[2:]]))
 was = shown()
 if not kernel.CreateProcessW(None, line, None, None, False, 0x08000000, None, None, ctypes.byref(si), ctypes.byref(pi)):
@@ -58,7 +58,6 @@ while time.time() < end and code.value == 259:
 if code.value == 259:
     subprocess.run(["taskkill", "/T", "/F", "/PID", str(pi.pid)], capture_output=True)
     print("IT TOOK TOO LONG, so it was closed")
-print("finished with", code.value, "| new windows on the real desktop:",
-      sorted((k, pid) for _, pid, k in new) or "none", "| started:", pi.pid)
+print("finished with", code.value, "| new windows on the real desktop:", sorted(k for _, _, k in new) or "none")
 user.CloseDesktop.argtypes = (ctypes.c_void_p,)
 user.CloseDesktop(desk)
