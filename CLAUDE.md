@@ -67,6 +67,33 @@ touch", then "keeping clean view as a save program only add a play now feature f
   `test_play_sharpen.py` starts no player and opens no window. The owner's PC has crashed with a
   graphics error: warn the owner, have them save their work and get a yes before any graphics
   test or the full tests.
+- **Bad language muted as it plays, no scan** (1.0.91, 2026-12-05; the owner: "but why cant we
+  do what clean stream does", "where it takes language only out real time", "Yes, build it").
+  "Mute bad language as it plays (English videos)" on the Just want to watch card (saved as
+  `live_words`, on unless unticked). A video not cleaned here before is probed in
+  `watch_files`' background thread and played as `cvplay.live_entry` (af `LIVE_SILENT`, `live`,
+  no own subtitles); music, unreadable files, the box unticked or a non-English language: as it
+  is. `cvlive.LiveWords` (one per video, started by `Watching._live_step`) listens ahead 30 s at a
+  time with the speech model (4 threads at most), finds words as `analyze` does (ticked groups
+  via `cats_for`, her own words, bare "God", the no-AI phrase lists `LIST_WORDS_ONLY` with their
+  guards, the hard rule) and snaps their edges. The video's own subtitles are read meanwhile:
+  a word they show that listening missed is added (placed in its line, snapped wide) only where
+  the line lines up with what was heard there (`lined_up`, or between two close lines that do).
+  The player gets the whole filter list each time (`set af`: silent over each mute and wherever
+  nothing is checked yet). Not `af-command`: mpv put a filter changed that way back as it
+  started at every jump (checked 2026-12-05). cvplay.lua pauses a live video at load and sets
+  `user-data/cvplay/live` to its path once its silent start is set; the window sends filters
+  only after that, holds (paused, "Checking the language ahead…") until `LEAD` s ahead are
+  checked, then seeks to the same spot (so sound filtered while unchecked is redone) and plays;
+  after a jump past what's checked it pauses again. Listening stays up to `AHEAD` (10 min) ahead.
+  Tried on the owner's own episodes against their full scans (the listening on this PC, 4 of its
+  16 threads): The Resident S06E08 ready in about 4 s, all 45 min checked in about 3 min, 12 of
+  13 words (the 13th the AI found); Person of Interest S03E01 14 of 14. It mutes a few words the
+  full scan's AI let go, and no whole lines (jokes, innuendo) or scenes: those need Start
+  cleaning. Subtitles alone put 4 of 12 mutes a few tenths of a second off the word, so they only
+  add. Without the speech model: the subtitles alone; with neither, it says so and stops. Her
+  laptop's speed isn't measured. **Merging CleanView: keep `cvlive.py` in version.json's
+  `files`.** `test_play_live.py` (the real player hidden with `--hwdec=no`, no window shown).
 - `cvplay.lua` (inside mpv): per file, on `on_preloaded`, picks the sound track by
   `ff-index`, sets `af`/`vf` and the title; on `time-pos` it jumps past a cut (a frame early;
   a cut to the end goes to the next video). Dragging the seek bar into a cut jumps past it.

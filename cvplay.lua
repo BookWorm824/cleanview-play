@@ -40,6 +40,7 @@ end
 -- before the video starts: its sound track and its filters (nothing for a video not on the list)
 mp.add_hook("on_preloaded", 50, function()
     current = find(mp.get_property("path"))
+    mp.set_property_native("user-data/cvplay/live", "")
     if not current then
         mp.set_property("af", "")
         mp.set_property("vf", "")
@@ -55,6 +56,13 @@ mp.add_hook("on_preloaded", 50, function()
     mp.set_property("af", current.af or "")
     mp.set_property("vf", current.vf or "")
     mp.set_property("force-media-title", current.title or "")
+    -- bad language muted as it plays (1.0.91): held silent and paused until the window has
+    -- checked the start; the window gives the filters only once it's told this video is loaded
+    -- (so what it sends can't be overwritten by the silent start above)
+    if current.live then
+        mp.set_property_bool("pause", true)
+        mp.set_property_native("user-data/cvplay/live", current.path)
+    end
 end)
 
 mp.register_event("end-file", function()

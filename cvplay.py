@@ -180,6 +180,21 @@ def plain_entry(path):
             "duration": 0, "own_subs": True}
 
 
+LIVE_SILENT = "lavfi=[volume=volume=0]"        # = cvlive.SILENT: nothing checked yet
+
+
+def live_entry(path, info):
+    """A video played with its bad language muted as it plays, no scan first (1.0.91, cvlive):
+    silent and paused at the start (cvplay.lua) until the window has checked the first part
+    and given the player what to mute. Its own subtitles aren't offered: they'd show the words
+    that are muted."""
+    e = plain_entry(path)
+    e.update(af=LIVE_SILENT, live=True, own_subs=False,
+             audio_index=((info or {}).get("audio") or {}).get("index"),
+             duration=(info or {}).get("duration") or 0)
+    return e
+
+
 def view_key(path):
     """The work folder name CleanView gives a video (CleanView.pyw: `views/<key>`)."""
     return engine_key(str(path))
@@ -778,7 +793,7 @@ class Remote:
     keys and clicks on the picture (cvplay.lua) come in on `keys`. `gone` is set once the
     player has closed, or couldn't be reached."""
     WATCH = ("pause", "time-pos", "duration", "playlist-pos", "playlist-count", "volume",
-             "media-title", "sid", "user-data/cvplay/subs")
+             "media-title", "sid", "user-data/cvplay/subs", "user-data/cvplay/live")
 
     def __init__(self, pipe, proc=None, wait=20.0):
         self.pipe, self.proc = pipe, proc

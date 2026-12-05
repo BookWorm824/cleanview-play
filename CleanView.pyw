@@ -29,6 +29,7 @@ import videoqueue as VQ  # noqa: E402  (several videos at once)
 import cvlook as look  # noqa: E402  (the drawn look: cards, switches, pill buttons)
 import cvsweeper as sweeper  # noqa: E402  (the little cleaner on the logo while cleaning)
 import cvplay  # noqa: E402  (CleanView Play: the player, no copy saved)
+import cvlive  # noqa: E402  (bad language muted as it plays, 1.0.91)
 import cvopenwith as open_with  # noqa: E402  (File Explorer's "Open with", 1.0.9)
 import cvdrop  # noqa: E402  (videos dragged onto the window from File Explorer)
 
@@ -670,6 +671,11 @@ def clock(secs):
 
 
 # sharpening while it plays (cvplay.SHARPENERS; "off" isn't one, so nothing is added)
+def cvplay_same(p):
+    """Two ways of writing one file's path, the same (either slash, any case)."""
+    return str(p or "").replace("\\", "/").lower()
+
+
 SHARPEN_NAMES = {"off": "Off", "cartoon": "Cartoons", "live": "Live action"}
 
 
@@ -718,6 +724,10 @@ class Watching(tk.Frame):
         self._loud = 0.0            # when the sound was last made louder or quieter
         self._moved = (time.monotonic(), None)
         self._tick_id = None
+        # bad language muted as it plays (1.0.91, cvlive): each live video's listening, the
+        # settings it mutes by, and the version of its mutes the player was last given
+        self.live, self.live_opts, self.live_info = {}, None, {}
+        self._live_sent, self._live_seen, self._live_hold = {}, None, False
         self.bar = tk.Frame(self, bg=PLAYER_BAR)
         self.bar.pack(side="bottom", fill="x")
         self._bar_shown = True
@@ -949,6 +959,9 @@ class Watching(tk.Frame):
             self.played = True
             self.picture_after = round(time.monotonic() - self.started, 1)
             self.msg.place_forget()
+        live_said = self._live_step(v, t, st)
+        if self.closing:
+            return
         total = cvplay.watch_length(v, st.get("duration"))
         frac = cvplay.watched(v["skips"], t or 0) / total if total else 0.0
         held, until = self.hold
@@ -960,6 +973,8 @@ class Watching(tk.Frame):
         said = f"{clock(frac * total)} / {clock(total)}" if total else ""
         if not self.played:
             said = self.status              # until the picture comes up
+        if live_said:
+            said = live_said
         if time.monotonic() - self._loud < 2 and st.get("volume") is not None:
             said = f"Volume {round(st['volume'])}%     " + said
         self.time_lbl.config(text=said)
@@ -1000,11 +1015,68 @@ class Watching(tk.Frame):
             return
         self._tick_id = self.after(200, self._tick)
 
+    # ---------- bad language muted as it plays (1.0.91) ----------
+    LIVE_WAIT = "Checking the language ahead…"
+
+    def _live_step(self, v, t, st):
+        """For a video played with live muting: keep its listening told where the viewer is,
+        give the player each new list of mutes, and hold the video (paused) while what's
+        ahead isn't checked yet: at the start, or after a jump ahead. What isn't checked is
+        silent in the player anyway, so nothing is heard before it's checked. Returns what to
+        say beside the time while it waits, else None."""
+        if not v.get("live") or self.remote is None:
+            return None
+        path = v["path"]
+        lw = self.live.get(path)
+        if lw is None:
+            lw = self.live[path] = cvlive.LiveWords(path, self.live_opts,
+                                                    info=self.live_info.get(path)).start()
+        if lw.failed:
+            self._live_failed(lw)
+            return None
+        seen = st.get("user-data/cvplay/live")
+        if seen != self._live_seen:         # a video loaded (cvplay.lua): paused, silent
+            self._live_seen = seen
+            self._live_sent.pop(path, None)
+            self._live_hold = True
+        if cvplay_same(seen) != cvplay_same(path):
+            return self.LIVE_WAIT
+        pos = max(0.0, t or 0.0)
+        lw.at(pos)
+        if self._live_sent.get(path) != lw.version:
+            self.remote.send("set", "af", lw.af())
+            self._live_sent[path] = lw.version
+        ok = lw.ready(pos)
+        if self._live_hold:
+            if not ok:
+                return self.LIVE_WAIT
+            # from the same spot again, so the sound held back before is played with the mutes
+            self.remote.send("seek", round(pos, 3), "absolute+exact")
+            self.remote.send("set", "pause", "no")
+            self._live_hold = False
+        elif not ok and not st.get("pause"):
+            self.remote.send("set", "pause", "yes")
+            self._live_hold = True
+            return self.LIVE_WAIT
+        return None
+
+    def _live_failed(self, lw):
+        if lw.details:
+            save_details(lw.details)
+        self.finish()
+        messagebox.showerror("CleanView", f"Couldn't mute the language as it plays. {lw.failed} "
+                             "Start cleaning checks it fully instead.", parent=self.app)
+
+    def _live_stop(self):
+        for lw in self.live.values():
+            lw.stop()
+
     def finish(self, ended=False):
         """Close the player and uncover the review. ended: the player closed by itself."""
         if self.closing:
             return
         self.closing = True
+        self._live_stop()
         if self._tick_id:
             self.after_cancel(self._tick_id)
         if self.remote is not None:     # asked to close, then made to (a moment at most)
@@ -1849,11 +1921,19 @@ class App(tk.Tk):
         words.pack(side="left", fill="x", expand=True, padx=(0, X(12)))
         tk.Label(words, text="Just want to watch?", bg=CARD, fg=INK, font=(HEAD, 10),
                  anchor="w").pack(anchor="w")
-        tk.Label(words, text="Play any video or music file now, as it is, without checking it "
-                 "first. One you cleaned here before can play clean, wherever it is now: "
+        tk.Label(words, text="Play any video or music file now, without checking it first. "
+                 "One you cleaned here before can play clean, wherever it is now: "
                  "Cleaned before lists them all.", bg=CARD, fg=MUTED,
                  font=(FONT, 9), wraplength=wrap_width(330), justify="left",
                  anchor="w").pack(anchor="w", pady=(X(2), 0))
+        # bad language muted as it plays, no scan (1.0.91; the owner: "where it takes language
+        # only out real time"), by the ticks for cleaning; scenes still need Start cleaning
+        self.live_words = tk.BooleanVar(value=saved.get("live_words", True) is not False)
+        ttk.Checkbutton(words, text="Mute bad language as it plays (English videos)",
+                        variable=self.live_words).pack(anchor="w", pady=(X(4), 0))
+        tk.Label(words, text="It mutes the words you've ticked for cleaning. Scenes aren't "
+                 "skipped: Start cleaning checks those.", bg=CARD, fg=MUTED, font=(FONT, 9),
+                 wraplength=wrap_width(330), justify="left", anchor="w").pack(anchor="w")
         buttons = tk.Frame(just.body, bg=CARD)
         buttons.pack(side="right")
         self.watch_btn = look.Pill(buttons, "\u25b6  Watch a video\u2026", self.watch_files,
@@ -2604,6 +2684,7 @@ class App(tk.Tk):
             keep.update(save_to=getattr(self, "save_to", None))
             keep.update(theme=getattr(self, "theme", "light"))
             keep.update(sharpen=getattr(self, "sharpen", "off"))
+            keep.update(live_words=self._live_words_on())
             keep.update(profile=self.profile, profiles=self.profiles, text_size=self.text_size,
                         at_once=getattr(self, "at_once", None) or
                         self._load_settings().get("at_once"))
@@ -2640,6 +2721,15 @@ class App(tk.Tk):
         o["mywords"] = self._my_words_typed()
         o["autosubs"] = True        # always (it was a switch on step 1; an old "off" is gone)
         return o
+
+    def _live_words_on(self):
+        """"Mute bad language as it plays" on the Just want to watch card (on unless unticked)."""
+        v = getattr(self, "live_words", None)
+        try:
+            return bool(v.get()) if v is not None else \
+                self._load_settings().get("live_words", True) is not False
+        except tk.TclError:
+            return True
 
     def _my_words_typed(self):
         """Her own words and phrases from the start page: one per line, no blanks or
@@ -5737,6 +5827,17 @@ class App(tk.Tk):
         self.watching = w = Watching(self, [cvplay.plain_entry(x) for x in paths], done,
                                      status=status)
         self._watch_play_freeze(len(paths))
+        # bad language muted as it plays for a video not cleaned here before (1.0.91), by the
+        # start page's ticks for the age chosen; as it is when the box is unticked
+        try:
+            opts = dict(self._current_opts(), live=self._live_words_on())
+        except Exception:
+            opts = {"live": False}
+        live = cvlive.wanted(opts)
+        if live:
+            engine.cl.use_language("en")    # the word lists it mutes by (as Start cleaning)
+        w.live_opts = opts
+        as_is = {}                          # each video not cleaned before: live or as it is
 
         def not_found():
             w.finish()
@@ -5758,7 +5859,7 @@ class App(tk.Tk):
         def begin(entries, exe):
             if w.closing:
                 return
-            w.entries = entries or [cvplay.plain_entry(x) for x in paths]
+            w.entries = entries or [as_is.get(x) or cvplay.plain_entry(x) for x in paths]
             try:
                 w.start(exe, on_error=failed)
             except Exception as ex:
@@ -5789,7 +5890,7 @@ class App(tk.Tk):
             def make():                 # cleaning the subtitles can take a few seconds
                 try:
                     entries = [cvplay.clean_entry(before[x]) if x in before
-                               else cvplay.plain_entry(x) for x in paths]
+                               else as_is.get(x) or cvplay.plain_entry(x) for x in paths]
                 except Exception as ex:
                     tb = traceback.format_exc()
                     self.q.put(("call", lambda ex=ex: failed(ex, tb)))
@@ -5821,6 +5922,14 @@ class App(tk.Tk):
                     st = None
                 if st:
                     before[x] = st
+                elif live and Path(x).suffix.lower() in cvplay.VIDEO_TYPES:
+                    try:                # its sound track and length (a moment)
+                        info = engine.probe(x)
+                    except Exception:   # no sound, copy-protected, not a video: as it is
+                        info = None
+                    if info:
+                        as_is[x] = cvplay.live_entry(x, info)
+                        w.live_info[x] = info
             try:
                 cvplay.mark_used([st.get("_view") for st in before.values()], APP_DATA)
             except Exception:
