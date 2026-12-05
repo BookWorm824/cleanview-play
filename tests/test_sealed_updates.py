@@ -166,6 +166,28 @@ class AnInstalledCopy(unittest.TestCase):
         self.serve()
         self.assertIsNone(self.update())
 
+    def test_a_file_already_here_isnt_fetched_again(self):
+        """1.18.178: the AI sharpener's ~9 MB come with the update once, not every time."""
+        (self.here / "words.json").write_bytes(b"{}")              # already this one
+        (self.here / "cvcore.py").write_bytes(b"x = 0\n")          # an older one
+        asked = []
+
+        def urlopen(url, timeout=None):
+            asked.append(url.rsplit("/", 1)[-1])
+            return self.urlopen(url, timeout)
+        with mock.patch.object(self.lm.urllib.request, "urlopen", urlopen):
+            self.assertEqual(self.lm.update(), "1.0.1")
+        self.assertNotIn("words.json", asked)
+        self.assertIn("cvcore.py", asked)
+        self.assertIn("CleanView.pyw", asked)
+        for name, body in self.files.items():
+            self.assertEqual((self.here / name).read_bytes(), body)
+
+    def test_a_file_here_that_was_changed_is_fetched(self):
+        (self.here / "words.json").write_bytes(b"{\"changed\": 1}")
+        self.assertEqual(self.update(), "1.0.1")
+        self.assertEqual((self.here / "words.json").read_bytes(), b"{}")
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):

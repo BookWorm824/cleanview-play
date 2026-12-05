@@ -1598,6 +1598,17 @@ class App(tk.Tk):
     # down the left (each saying what's chosen), one step at a time on the right, Back and
     # Next, and Start cleaning always there (her choices are remembered, so once the videos
     # are chosen she can start). Drawn pieces are in cvlook.py (1.18.77).
+    # A bigger, sharper picture when saving (1.18.178; the owner: "im thinking we have the gentle
+    # clean as option 1 and give the ai texture as option 2 with tags saying how long
+    # approximately"): cvupscale, on the Save to step.
+    # (the AI way, "2 · AI sharper", is built but not offered yet: cvupscale.OFFERED)
+    PICTURE_CHOICES = [("off", "As it is"), ("gentle", "1 · Gentle clean-up")]
+    PICTURE_SAID = {
+        "off": "The picture is kept as it is.",
+        "gentle": "Bigger (1080) and smoother: the blocky squares of a DVD copy are smoothed "
+                  "out and faces stay natural, a little soft.",
+    }
+
     STEPS = [("Movie or episodes", "Choose what to clean. Your original files are never changed."),
              ("What to remove", "Swear words are muted automatically. Everything else is listed "
                                 "for you to check before anything is muted or cut."),
@@ -1661,10 +1672,11 @@ class App(tk.Tk):
             if r in cc.NAMES:
                 return cc.name(r)
             return "This PC" if o.get("ai") is None or o["ai"].get() else "Off"
+        sharper = {"gentle": " · gentle", "ai": " · AI sharper"}.get(self._picture_mode(), "")
         if self.outdir:
             p = Path(self.outdir)
-            return p.name or str(p)
-        return "Next to the videos"
+            return (p.name or str(p)) + sharper
+        return "Next to the videos" + sharper
 
     def _show_steps(self):
         rows = getattr(self, "_step_rows", None)
@@ -2371,6 +2383,22 @@ class App(tk.Tk):
                   pad=(16, 7)).pack(side="left")
         self.next_to_btn = look.Pill(brow, "Next to the video", self.use_video_folder,
                                      kind="secondary", size=10, pad=(16, 7))
+        pcard = look.Card(p4)
+        pcard.pack(fill="x", padx=(0, X(4)), pady=(X(12), 0))
+        tk.Label(pcard.body, text="Picture", bg=CARD, fg=INK, font=(HEAD, 11)).pack(anchor="w")
+        self.picture_var = tk.StringVar(value=engine.up.mode_of(saved.get("picture")))
+        look.Segmented(pcard.body, self.PICTURE_CHOICES, self.picture_var,
+                       command=self._picture_changed).pack(anchor="w", pady=(X(8), 0))
+        self.picture_lbl = tk.Label(pcard.body, text="", bg=CARD, fg=MUTED, font=(FONT, 9),
+                                    wraplength=wrap_width(520), justify="left", anchor="w")
+        self.picture_lbl.pack(anchor="w", fill="x", pady=(X(8), 0))
+        self.picture_tag = tk.Label(pcard.body, text="", bg=CARD, fg=INK, font=(FONT, 9, "bold"),
+                                    wraplength=wrap_width(520), justify="left", anchor="w")
+        self.picture_tag.pack(anchor="w", fill="x", pady=(X(2), 0))
+        tk.Label(pcard.body, text="Only DVD-quality videos are changed. HD videos are kept as "
+                 "they are.", bg=CARD, fg=FAINT, font=(FONT, 9), wraplength=wrap_width(520),
+                 justify="left").pack(anchor="w", pady=(X(6), 0))
+        self._picture_changed(save=False)
         tk.Label(p4, text="Your original files are never changed.", bg=BG, fg=FAINT,
                  font=(FONT, 9)).pack(anchor="w", pady=(X(14), 0))
         self._refresh_labels()
@@ -2682,6 +2710,7 @@ class App(tk.Tk):
             keep = {k: v for k, v in self._current_opts().items() if k not in FILTER_KEYS}
             keep.update(open_sections=sorted(getattr(self, "_open_sections", ()) or ()))
             keep.update(save_to=getattr(self, "save_to", None))
+            keep.update(picture=self._picture_mode())
             keep.update(theme=getattr(self, "theme", "light"))
             keep.update(sharpen=getattr(self, "sharpen", "off"))
             keep.update(live_words=self._live_words_on())
@@ -2794,6 +2823,26 @@ class App(tk.Tk):
                     btn.pack(side="left", padx=(self._px(8), 0))
             else:
                 btn.pack_forget()
+        self._show_steps()
+
+    def _picture_mode(self):
+        v = getattr(self, "picture_var", None)
+        return engine.up.offered(v.get() if v is not None else
+                                 self._load_settings().get("picture"))
+
+    def _picture_changed(self, save=True):
+        """Say what the picture choice does and about how long it adds (1.18.178)."""
+        mode = self._picture_mode()
+        lbl, tag = getattr(self, "picture_lbl", None), getattr(self, "picture_tag", None)
+        if lbl is None or not lbl.winfo_exists():
+            return
+        lbl.config(text=self.PICTURE_SAID.get(mode, ""))
+        said = engine.up.tag(mode).capitalize()
+        if mode == "ai" and not engine.up.ready():
+            said = engine.up.NOT_SHIPPED + "."
+        tag.config(text=said, fg=WARN if mode == "ai" and not engine.up.ready() else INK)
+        if save:
+            self._save_settings()
         self._show_steps()
 
     def _remembered_folder(self):
@@ -3603,8 +3652,11 @@ class App(tk.Tk):
             return self.cancel_flag or getattr(self, "run", 0) != run
         try:
             todo = [j for j in self.jobs if j["analysis"]]
+            # the picture choice as it was when Save was pressed (this runs in the background,
+            # which mustn't read the window's own boxes; 1.18.178)
+            picture = getattr(self, "_save_picture", "off")
             encs = None
-            if any(j["cuts"] for j in todo):
+            if any(j["cuts"] for j in todo) or picture != "off":
                 put(("progress", 0.0, "Checking the fastest way to save video…", ""))
                 encs = engine.working_encoders()
             results, failed = [], []
@@ -3617,6 +3669,7 @@ class App(tk.Tk):
                     results.append(engine.render(
                         j["work"], self.outdir, j["cuts"], encoders=encs, lines=j.get("lines", []),
                         words=j.get("words"), quiet=j.get("quiet"), blurs=j.get("blurs"),
+                        picture=picture,
                         progress=lambda f, m, k=k: put(("progress", (k + f) / len(todo), m, "")),
                         log=lambda m: None, cancel=stopped))
                     put(("job", k, "done"))
@@ -4421,8 +4474,12 @@ class App(tk.Tk):
                       if jj is j and v.get()]
             cut += sum(e - s for s, e in engine.long_mutes(engine._merge(muted)))
             v = (st.get("info") or {}).get("video") or {}
-            total += engine.clean_size(j["video"], st.get("duration") or 0, cut,
-                                       v.get("width"), v.get("height"))
+            w, h, remade = v.get("width"), v.get("height"), False
+            if self._picture_mode() != "off" and engine.up.wanted(v):   # made 1080 high
+                w, h = engine.up.size_for(w, h, (v.get("dar") or w / h) * h / w)
+                remade = True
+            total += engine.clean_size(j["video"], st.get("duration") or 0, cut, w, h,
+                                       remade=remade)
         return total
 
     def _show_space(self):
@@ -6156,6 +6213,7 @@ class App(tk.Tk):
 
     def save(self):
         self.cancel_flag = False
+        self._save_picture = self._picture_mode()   # read here, on the window's own thread
         todo = [j["video"] for j in self.jobs if j["analysis"]]
         self.show_working("Saving the clean cop" + ("ies…" if len(todo) > 1 else "y…"), todo)
         self._start_work(self._render_thread)

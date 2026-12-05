@@ -40,6 +40,7 @@ import cleanview_ai as ai  # noqa: E402  (picture AI and the local AI helper)
 import cleanview_claude as cc  # noqa: E402  (Claude, through Claude Code)
 import cleanview_learn as learn  # noqa: E402  (what your past choices taught it)
 import cvocr  # noqa: E402  (words written in the picture: Windows' own text reader)
+import cvupscale as up  # noqa: E402  (a bigger, sharper picture: 1.18.178)
 
 SR = cl.SR
 VIDEO_EXTS = (".mp4", ".m4v", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".mpg", ".mpeg",
@@ -6760,7 +6761,7 @@ ENCODERS = [
 ]
 
 
-def clean_size(video, duration, cut_secs=0.0, width=None, height=None):
+def clean_size(video, duration, cut_secs=0.0, width=None, height=None, remade=False):
     """About how many bytes the clean copy of `video` takes (the tester, 2026-11-07: the drive
     filled up while saving). Without cuts the picture is copied, so it's the original's size;
     with cuts it's made again at a set quality, which can come out bigger than a small,
@@ -6771,7 +6772,9 @@ def clean_size(video, duration, cut_secs=0.0, width=None, height=None):
         size = 0
     keep = max(0.0, 1.0 - cut_secs / duration) if duration else 1.0
     est = size * keep
-    if cut_secs > 0 and duration:
+    if remade and duration:           # a bigger picture, saved at its own rate (1.18.178)
+        est = up.BIG_RATE / 8 * duration * keep
+    elif cut_secs > 0 and duration:
         est = max(est, (width or 1280) * (height or 720) * 24 * 0.07 / 8 * duration * keep)
     return int(est)
 
@@ -7228,10 +7231,14 @@ def _blur_filters(blurs, size):
     return out
 
 
+SHARP_SAVE_SHARE = 0.15    # of the progress bar, the save before the AI sharpener's part
+
+
 def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, encoders=None,
-           lines=None, words=None, quiet=None, blurs=None):
+           lines=None, words=None, quiet=None, blurs=None, picture="off"):
     """Write the clean copy. cuts: list of {"s","e"} (default: scenes with cut=True).
-    lines: dialogue lines to mute (default: lines with mute=True)."""
+    lines: dialogue lines to mute (default: lines with mute=True). picture: "off", "gentle"
+    or "ai" (a bigger, sharper picture for a DVD-quality video: cvupscale, 1.18.178)."""
     work = Path(workdir)
     st = json.loads((work / "analysis.json").read_text())
     cl.use_language((st.get("opts") or {}).get("language"))
@@ -7262,6 +7269,19 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     v = info.get("video") or {}
     blur_vf = _blur_filters(blurs, (v.get("width") or 0, v.get("height") or 0)) \
         if v.get("width") and v.get("height") else []
+    # a bigger, sharper picture (1.18.178): only for a DVD-quality one; the gentle way is made
+    # with the clean copy, the AI's afterwards from the saved copy
+    pic = up.mode_of(picture)
+    pic_hd = pic != "off" and not up.wanted(v)
+    if pic_hd:
+        pic = "off"
+    gentle_vf = []
+    if pic == "gentle":
+        w0, h0 = v["width"], v["height"]
+        gentle_vf = up.gentle_filters(w0, h0, (v.get("dar") or w0 / h0) * h0 / w0)
+    full_say = say
+    if pic == "ai":                   # the save itself is the first part of the bar
+        say = (lambda f, m: full_say(f * SHARP_SAVE_SHARE, m))
     cut_rs = _merge((max(0.0, c["s"]), min(dur, c["e"])) for c in cuts)
     line_rs = _merge((l["s"], l["e"]) for l in lines)
     mute_rs = _merge([(m["s"], m["e"]) for m in st["mutes"]] + line_rs)
@@ -7274,7 +7294,7 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     scene_mute_rs = _merge((max(0.0, c["s"]), min(dur, c["e"])) for c in sound_only)
     if scene_mute_rs:
         mute_rs = _merge(list(mute_rs) + scene_mute_rs)
-    reencode = bool(cut_rs) or bool(blur_vf)
+    reencode = bool(cut_rs) or bool(blur_vf) or bool(gentle_vf)
     mp4 = reencode or src.suffix.lower() in (".mp4", ".m4v", ".mov")
     # a clean copy cleaned again keeps its name, and replaces itself (only once the new one is
     # done: it's written as .partial first); the original is never written to
@@ -7299,13 +7319,15 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     if cut_rs:
         afilt += _cut_filters(cut_rs, off)
     (work / "afilter.txt").write_text(",".join(afilt))
-    vf = blur_vf + (_cut_filters(cut_rs, off, video=True) if cut_rs else [])
+    vf = blur_vf + (_cut_filters(cut_rs, off, video=True) if cut_rs else []) + gentle_vf
     (work / "vfilter.txt").write_text(",".join(vf) if vf else "null")
     abr = "448k" if a["channels"] > 2 else "192k"
     if a["bit_rate"]:
         abr = str(min(max(a["bit_rate"], 128000), 640000 if a["channels"] > 2 else 320000))
 
     encs = (encoders or working_encoders()) if reencode else [("copy", [])]
+    if gentle_vf:                     # the bigger picture at its own rate (1.18.178)
+        encs = [(n, up.big_args(n, a)) for n, a in encs]
     expected = max(1.0, dur - sum(e - s for s, e in cut_rs))
     tmp = dst.with_name(dst.stem + ".partial" + dst.suffix)
 
@@ -7488,6 +7510,25 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
         raise RuntimeError((why or f"Couldn't save the clean copy of {src.name}") + ":\n"
                            + "\n\n".join(errors)[-2500:])
 
+    sharp_note = None
+    if pic == "ai":
+        try:
+            tw, th = up.sharpen(
+                dst, work, encoders or (encs if reencode else working_encoders()),
+                progress=lambda f, m: full_say(SHARP_SAVE_SHARE + (1 - SHARP_SAVE_SHARE) * f, m),
+                cancel=cancel, paused=lambda: PAUSE.on,
+                track=lambda p, on: PAUSE.track(p) if on else PAUSE.untrack(p), log=log)
+            sharp_note = f"The picture was made bigger and sharper by the AI sharpener ({tw}x{th})."
+        except up.UpscaleError as ex:
+            log(f"The AI sharpener didn't work: {ex}")
+            sharp_note = (f"The picture couldn't be made sharper ({ex}), so the clean copy has "
+                          "the picture as it was.")
+    elif pic == "gentle":
+        sharp_note = (f"The picture was made bigger ({up.HEIGHT} high) with the gentle "
+                      "clean-up.")
+    elif pic_hd:
+        sharp_note = "The picture is HD already, so it was kept as it is."
+    say = full_say
     # no separate .srt file next to the video: players show those automatically
     removed = sum(e - s for s, e in cut_rs)
     rep = [f"CleanView report — {src.name}", "=" * 40,
@@ -7503,6 +7544,8 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     if careful:
         rep.append("It was saved the careful way, after the usual way didn't work, so the "
                    "clean copy has no subtitle track.")
+    if sharp_note:
+        rep.append(sharp_note)
     rep += [plain_ai(n) for n in video_notes(st)]
     if info.get("audio_tracks", 1) > 1:
         rep.append("Only the main soundtrack was kept (other languages and commentary "

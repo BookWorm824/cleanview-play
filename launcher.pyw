@@ -546,24 +546,46 @@ def still_opening():
     return proc
 
 
-def splash(child, most=SPLASH_MOST):
+def _new_tk(tries=3):
+    """A Tk window, tried again if Tcl won't start (now and then on the owner's PC: "Can't find a
+    usable init.tcl"; CleanListen's way)."""
+    import time
+    import tkinter as tk
+    for n in range(tries):
+        try:
+            return tk.Tk()
+        except tk.TclError:
+            if n == tries - 1:
+                raise
+            time.sleep(0.4)
+
+
+def splash(child, most=SPLASH_MOST, begin=None, started=None):
     """A small "Opening CleanView..." window until CleanView's own window is up (or it has
     stopped, or `most` seconds; while an update is fetched, `UPDATING_MOST`). The update says
-    how far it's got ("Updating CleanView to 1.18.128... (5 of 21)") and that it opens by
-    itself."""
+    how far it's got and that it opens by itself.
+    The owner, 2026-12-05 (from the CleanListen chat, for every program): "when opening a
+    program, i want the small window that comes up to come to the front of the desktop. and if
+    there is an update i want it to say updating x of x ... i want the little screen to come up
+    right away when clicking on a program. now when you click and the program has an update, it
+    can wait a while for the little screen and look stuck". So, as CleanListen's: the box comes
+    up first and stays in front of everything until CleanView's window is up; `begin` (making
+    or re-stamping CleanView Play.exe, which Windows then looks over: it can take a while)
+    starts CleanView beside it, so the box keeps moving; and an update shows "File 5 of 21"
+    with a bar that fills. begin returns the started process (None: it couldn't be started
+    apart, and the box closes). started: a list the begin thread is kept in, so whoever
+    called can wait for it if the box itself fails."""
+    import re
+    import threading
     import time
     import tkinter as tk
     from tkinter import ttk
-    root = tk.Tk()
+    root = _new_tk()
     # not the program's own title, so it's never taken for the program's window (CleanListen's
-    # way); on top of other windows while it's up (1.0.9; the owner, after an update: "it
+    # way); in front of other windows while it's up (1.0.9; the owner, after an update: "it
     # didn't say anything to let me know what it was doing", "could it have the little opening
     # box that says the program like the others but also its updating")
     root.title(f"Opening {SHOWN}")
-    try:
-        root.attributes("-topmost", True)
-    except Exception:
-        pass
     try:                # the logo for every window of this program, and for this one
         root.iconbitmap(default=str(HERE / "cleanview.ico"))
         root.iconbitmap(str(HERE / "cleanview.ico"))
@@ -571,7 +593,7 @@ def splash(child, most=SPLASH_MOST):
         pass
     root.configure(bg="#FFFFFF")
     root.resizable(False, False)
-    title = tk.StringVar(value=f"Opening {SHOWN}\u2026")
+    title = tk.StringVar(value=f"Opening {SHOWN}…")
     tk.Label(root, textvariable=title, bg="#FFFFFF", fg="#23211F",
              font=("Segoe UI", 14, "bold")).pack(padx=40, pady=(22, 4))
     # just updated from inside the program ("Update now"): say so while it opens again
@@ -579,8 +601,11 @@ def splash(child, most=SPLASH_MOST):
     # (either name: an older copy's "Update now" says "CleanView Play was updated")
     said = tk.StringVar(value="Updated" + done.split(" was updated", 1)[1]
                         if " was updated to version " in done else "This can take a few seconds.")
-    tk.Label(root, textvariable=said, bg="#FFFFFF", fg="#6D6862",
-             font=("Segoe UI", 10)).pack(padx=40)
+    tk.Label(root, textvariable=said, bg="#FFFFFF", fg="#6D6862", font=("Segoe UI", 10),
+             wraplength=320).pack(padx=40)
+    count = tk.StringVar(value="")         # "File 5 of 21", while an update is fetched
+    tk.Label(root, textvariable=count, bg="#FFFFFF", fg="#23211F",
+             font=("Segoe UI", 12, "bold")).pack(padx=40, pady=(8, 0))
     wait = tk.StringVar(value="")
     tk.Label(root, textvariable=wait, bg="#FFFFFF", fg="#2F6F62",
              font=("Segoe UI", 10, "bold"), wraplength=320).pack(padx=40, pady=(6, 0))
@@ -591,20 +616,64 @@ def splash(child, most=SPLASH_MOST):
     w, h = root.winfo_reqwidth(), root.winfo_reqheight()
     root.geometry(f"+{(root.winfo_screenwidth() - w) // 2}+"
                   f"{(root.winfo_screenheight() - h) // 2 - 40}")
-    try:
-        root.lift()
-        root.focus_force()
-    except Exception:
-        pass
-    start = time.time()
-    try:                       # CleanView's window may come to the front itself
-        import ctypes
-        for p in family(child.pid):
-            ctypes.WinDLL("user32").AllowSetForegroundWindow(p)
-    except Exception:
-        pass
+    state = {"child": child, "started": time.time(), "counting": False}
+
+    def to_front():
+        """In front of everything, and kept there until CleanView's own window is up."""
+        try:
+            root.attributes("-topmost", True)
+            root.lift()
+            root.focus_force()
+        except tk.TclError:
+            return
+        if os.name == "nt":
+            try:
+                import ctypes
+                ctypes.WinDLL("user32").SetForegroundWindow(int(root.wm_frame(), 16))
+            except Exception:
+                pass
+    to_front()
+    root.update()
+    if begin is not None:          # started beside the box, which keeps moving meanwhile
+        import gc
+        gc.collect()               # old window parts tidied here: never from the other thread
+        state["child"] = None
+        begun = state["begun"] = []
+        state["thread"] = threading.Thread(target=lambda: begun.append(begin()), daemon=True,
+                                           name="start CleanView")
+        if started is not None:
+            started.append(state["thread"])
+        state["thread"].start()
+
+    def shown(child):
+        try:                       # CleanView's window may come to the front itself
+            import ctypes
+            for p in family(child.pid):
+                ctypes.WinDLL("user32").AllowSetForegroundWindow(p)
+        except Exception:
+            pass
+    if child is not None:
+        shown(child)
 
     def check():
+        if not root.winfo_exists():
+            return
+        if state["child"] is None:
+            if not state.get("begun"):
+                if time.time() - state["started"] > most:     # never there for good
+                    bar.stop()
+                    root.destroy()
+                    return
+                root.after(100, check)      # still being started
+                return
+            state["child"] = state["begun"][0]
+            if state["child"] is None:      # couldn't start it apart: it runs here instead
+                bar.stop()
+                root.destroy()
+                return
+            state["started"] = time.time()
+            shown(state["child"])
+        child = state["child"]
         wins = windows_of(child.pid)
         if wins:                # its window is up: hand it the front, then go
             try:
@@ -618,18 +687,35 @@ def splash(child, most=SPLASH_MOST):
             text = ""
         updating = text.startswith(UPDATING)
         if child.poll() is not None or wins or \
-                time.time() - start > (UPDATING_MOST if updating else most):
+                time.time() - state["started"] > (UPDATING_MOST if updating else most):
             bar.stop()
             root.destroy()
             return
-        if text and text != said.get():
-            said.set(text)
-            title.set(f"{UPDATING} {SHOWN}\u2026" if updating else f"Opening {SHOWN}\u2026")
+        if text and text != state.get("note"):
+            state["note"] = text
+            got = re.search(r"\((\d+) of (\d+)\)\s*$", text) if updating else None
+            said.set(re.sub(r"\s*\(\d+ of \d+\)\s*$", "", text) if got else text)
+            title.set(f"{UPDATING} {SHOWN}…" if updating else f"Opening {SHOWN}…")
             wait.set(f"Please wait: {SHOWN} opens by itself when it's done." if updating
                      else "")
+            if got:             # a bar that fills, file by file
+                n, many = int(got.group(1)), max(1, int(got.group(2)))
+                count.set(f"File {min(n + 1, many)} of {many}")
+                if not state["counting"]:
+                    bar.stop()
+                    bar.config(mode="determinate", maximum=many)
+                    state["counting"] = True
+                bar.config(value=n)
+            elif state["counting"]:     # done fetching: opening now
+                count.set("")
+                bar.config(mode="indeterminate", value=0)
+                bar.start(12)
+                state["counting"] = False
         root.after(200, check)
-    root.after(200, check)
+    root.after(100, check)
     root.mainloop()
+    if state.get("thread") is not None:     # started (or not) before this says so: never twice
+        state["thread"].join()
 
 
 LAUNCHER_CHANGED = False      # the update brought a new launcher.pyw
@@ -781,6 +867,15 @@ def update():
     import time
 
     def fetch(name):
+        """The file's new bytes, or None when the one here is already it (1.18.178: the AI
+        sharpener's ~9 MB come with the update, and needn't come again every time)."""
+        have = HERE / name
+        if name != "version.json" and have.is_file():
+            try:
+                file_matches(name, have.read_bytes(), remote)
+                return None
+            except (NotSealed, OSError):
+                pass
         for attempt in (1, 2):
             try:
                 with urllib.request.urlopen(RAW + name, timeout=20) as r:
@@ -793,14 +888,17 @@ def update():
         if name.endswith((".py", ".pyw")):
             compile(data, name, "exec")  # refuse a broken download
         return data
-    staged = {}
+    staged, got = {}, 0
     pool = concurrent.futures.ThreadPoolExecutor(UPDATE_AT_ONCE)
     try:
         jobs = {pool.submit(fetch, n): n for n in names}
         end = time.time() + UPDATE_MOST
         for job in concurrent.futures.as_completed(jobs, timeout=max(1, end - time.time())):
-            staged[jobs[job]] = job.result()
-            opening(f"{UPDATING} {SHOWN} to {ver}\u2026 ({len(staged)} of {len(names)})")
+            data = job.result()
+            if data is not None:
+                staged[jobs[job]] = data
+            got += 1
+            opening(f"{UPDATING} {SHOWN} to {ver}\u2026 ({got} of {len(names)})")
     except concurrent.futures.TimeoutError:
         raise TimeoutError(f"the update took over {UPDATE_MOST} s; it's tried again next time")
     finally:
@@ -1013,14 +1111,25 @@ def clicked():
         OPENING_NOTE.unlink(missing_ok=True)
     except OSError:
         pass
-    child = start_app()
-    if child is None:
-        return False
+    got, threads, failed = [], [], []
+
+    def begin():
+        try:
+            got.append(start_app())
+        except Exception as e:     # the box closes at once; it goes on as it did before
+            got.append(None)
+            failed.append(e)
+        return got[0]
     try:
-        splash(child)
-    except Exception:          # no window for it: CleanView opens all the same
-        pass
-    return True
+        splash(None, begin=begin, started=threads)     # the box first, then CleanView (1.0.92)
+    except Exception:          # no box for it: CleanView opens all the same
+        for t in threads:      # already being started: wait for it, never start it twice
+            t.join()
+    if not got:                # the box couldn't open before it was started
+        begin()
+    if failed:
+        raise failed[0]
+    return got[0] is not None
 
 
 OPEN_THESE = APP_DATA / "open_these.json"   # files sent with "Open with" (1.0.9)

@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import unittest
 import uuid
@@ -85,12 +86,20 @@ class WhatAClickDoes(unittest.TestCase):
     def setUp(self):
         self.lm = load_launcher()
         self.calls = []
-        for name in ("bring_forward", "start_app", "splash"):
+        for name in ("bring_forward", "start_app"):
             p = mock.patch.object(self.lm, name,
                                   lambda *a, n=name: self.calls.append(n) or
                                   (mock.Mock() if n == "start_app" else None))
             p.start()
             self.addCleanup(p.stop)
+
+        def splash(child, most=None, begin=None, started=None):
+            self.calls.append("splash")         # the box first, then the program (1.0.92)
+            if begin is not None:
+                begin()
+        p = mock.patch.object(self.lm, "splash", splash)
+        p.start()
+        self.addCleanup(p.stop)
         env = mock.patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
@@ -120,19 +129,36 @@ class WhatAClickDoes(unittest.TestCase):
         with mock.patch.object(self.lm, "exists", lambda n: False), \
                 mock.patch.object(self.lm, "hold", lambda n, wait=0: True):
             self.assertTrue(self.lm.clicked())
-        self.assertEqual(self.calls, ["start_app", "splash"])
+        self.assertEqual(self.calls, ["splash", "start_app"])
 
     def test_update_now_starts_again(self):
         os.environ["CLEANVIEW_UPDATED"] = "CleanView was updated to version 9.9.9."
         with mock.patch.object(self.lm, "exists", lambda n: True):
             self.assertTrue(self.lm.clicked())
-        self.assertEqual(self.calls, ["start_app", "splash"])
+        self.assertEqual(self.calls, ["splash", "start_app"])
 
     def test_couldnt_start_apart(self):
         with mock.patch.object(self.lm, "exists", lambda n: False), \
                 mock.patch.object(self.lm, "hold", lambda n, wait=0: True), \
                 mock.patch.object(self.lm, "start_app", lambda: None):
             self.assertFalse(self.lm.clicked())
+
+
+    def test_no_box_still_starts_it_once(self):
+        # the box failed before it started the program: started here instead, once
+        def broken(child, most=None, begin=None, started=None):
+            raise RuntimeError("no Tk")
+        with mock.patch.object(self.lm, "exists", lambda n: False),                 mock.patch.object(self.lm, "hold", lambda n, wait=0: True),                 mock.patch.object(self.lm, "splash", broken):
+            self.assertTrue(self.lm.clicked())
+        self.assertEqual(self.calls, ["start_app"])
+
+    def test_box_failing_after_it_started_doesnt_start_twice(self):
+        def half(child, most=None, begin=None, started=None):
+            begin()
+            raise RuntimeError("the box broke")
+        with mock.patch.object(self.lm, "exists", lambda n: False),                 mock.patch.object(self.lm, "hold", lambda n, wait=0: True),                 mock.patch.object(self.lm, "splash", half):
+            self.assertTrue(self.lm.clicked())
+        self.assertEqual(self.calls, ["start_app"])
 
 
 class TheAppPart(unittest.TestCase):
@@ -206,6 +232,80 @@ class OpeningBox(unittest.TestCase):
         self.assertLess(time.time() - t, 3)
         child.kill()
         child.wait()
+
+    def test_box_comes_up_before_the_program_is_started(self):
+        # the owner, 2026-12-05: "i want the little screen to come up right away when clicking
+        # on a program. now when you click and the program has an update, it can wait a while
+        # for the little screen and look stuck": the slow start runs beside the box
+        import tkinter as tk
+        lm = load_launcher()
+        lm.opening("Opening CleanView…")
+        seen = {}
+
+        def begin():
+            seen["thread"] = threading.current_thread().name
+            time.sleep(1.5)                      # making CleanView Play.exe, say
+            seen["ended"] = time.time()
+            return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1)"])
+        made = []
+        real_tk = tk.Tk
+
+        def tk_made(*a, **k):
+            made.append(time.time())
+            return real_tk(*a, **k)
+        t = time.time()
+        with mock.patch.object(tk, "Tk", tk_made):
+            lm.splash(None, begin=begin)
+        self.assertLess(made[0], seen["ended"])     # the box before the slow part ends
+        self.assertEqual(seen["thread"], "start CleanView")
+        self.assertGreater(time.time() - t, 1.5)    # and stays until the program is done
+
+    def test_begin_with_nothing_started_closes_the_box(self):
+        lm = load_launcher()
+        lm.opening("Opening CleanView…")
+        t = time.time()
+        lm.splash(None, begin=lambda: None)
+        self.assertLess(time.time() - t, 3)
+
+    def test_counts_the_files(self):
+        # "if there is an update i want it to say updating x of x for however many files"
+        import tkinter as tk
+        from tkinter import ttk
+        lm = load_launcher()
+        lm.opening("Updating CleanView to 9.9.9… (0 of 21)")
+        texts, bars = [], []
+        real_var, real_bar = tk.StringVar, ttk.Progressbar
+
+        class Var(real_var):
+            def set(self, v):
+                texts.append(v)
+                return super().set(v)
+
+        class Bar(real_bar):
+            def config(self, **k):
+                bars.append(k)
+                return super().config(**k)
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"])
+
+        def later():
+            time.sleep(0.8)
+            lm.opening("Updating CleanView to 9.9.9… (4 of 21)")
+            time.sleep(0.8)
+            lm.opening("Opening CleanView…")
+        threading.Thread(target=later, daemon=True).start()
+        with mock.patch.object(tk, "StringVar", Var), mock.patch.object(ttk, "Progressbar", Bar):
+            lm.splash(child)
+        child.wait()
+        self.assertIn("File 1 of 21", texts)
+        self.assertIn("File 5 of 21", texts)
+        self.assertIn("Updating CleanView…", texts)
+        self.assertIn("Updating CleanView to 9.9.9…", texts)     # no "(4 of 21)" twice
+        self.assertIn({"mode": "determinate", "maximum": 21}, bars)
+        self.assertIn({"value": 4}, bars)
+        after = texts[texts.index("File 5 of 21"):]
+        self.assertIn("Opening CleanView…", after)             # back to opening after
+        self.assertEqual(after[-1], "")                              # and the count gone
+        self.assertIn({"mode": "indeterminate", "value": 0}, bars)
 
     def test_says_whats_happening(self):
         lm = load_launcher()
