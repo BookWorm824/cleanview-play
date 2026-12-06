@@ -175,6 +175,17 @@ touch", then "keeping clean view as a save program only add a play now feature f
   21" line and a bar that fills, then back to "Opening CleanView…". `_new_tk` tries Tk again if
   it won't start. Checked on a hidden desktop (`tools/hidden_desktop.py 90
   tools/opening_box_run.py tools/opening_box_check.py launcher.pyw <out.txt>`, CleanView's) and in `test_one_window.py`. Not seen on her screen.
+  **1.0.92 couldn't be opened** (found 2026-12-05 while making 1.0.93): taking CleanView's
+  launcher dropped Play's `OPEN_THESE` and `hand_over()` but kept the call to it in the
+  `__main__` block, so every click, and the restart after an update from inside the window,
+  stopped with a NameError before the box. The tests called `clicked()`/`hand_over()` directly
+  and never ran those lines. 1.0.93 puts them back as 1.0.91 had them, and
+  `test_launcher_main.py` runs the `__main__` block's own lines (click, Open with, the program
+  part) with stand-ins and checks every name in it is defined. **Merging a launcher from
+  CleanView: keep `OPEN_THESE` and `hand_over()`, run `test_launcher_main` and `test_play.OpenWith`,
+  and `python -m pyflakes launcher.pyw` (the system Python has it) for undefined names.** A
+  copy that took 1.0.92 can't update itself (the update is checked after the click), unless
+  its window was still open from before; those need the setup zip again.
 - Watch a video opens at once (1.0.10; the owner: "when i chose a file it also was very slow
   opening it seemed before playing", "it was an external drive"): `watch_files` puts the
   player's screen up straight away ("Opening…" in the time until the picture comes up), and
