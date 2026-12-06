@@ -94,6 +94,18 @@ touch", then "keeping clean view as a save program only add a play now feature f
   add. Without the speech model: the subtitles alone; with neither, it says so and stops. Her
   laptop's speed isn't measured. **Merging CleanView: keep `cvlive.py` in version.json's
   `files`.** `test_play_live.py` (the real player hidden with `--hwdec=no`, no window shown).
+  Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
+  have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
+  `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
+  `profile_var` (`_profile_changed`) and `LIVE_WORD_BOXES`' seven bad-language boxes, each
+  ttk.Checkbutton on step 2's own `self.opts[key]`, so a tick in either place is the same tick;
+  greyed while "Mute bad language as it plays" is unticked. Sexual and crude words still follow
+  step 2's filters (`LIVE_SAID` says so). The listening part is its own row the card's full
+  width, under the card's words and buttons. Also fixed on page 1 at the usual 940 wide and
+  Normal text (in 1.0.92 too): the card's words wrapped at 330 squeezed "Watch a video..." off the
+  card's edge (now 280), and the "Works with DRM-free files" small print ran off both sides (now
+  wrapped to the page, `_fit_text`). `test_live_ticks.py`; seen only in pictures of a
+  see-through window, not on her screen.
 - `cvplay.lua` (inside mpv): per file, on `on_preloaded`, picks the sound track by
   `ff-index`, sets `af`/`vf` and the title; on `time-pos` it jumps past a cut (a frame early;
   a cut to the end goes to the next video). Dragging the seek bar into a cut jumps past it.

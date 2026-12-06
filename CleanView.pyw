@@ -138,6 +138,12 @@ SOUND_ONLY_BOX = "Mute the sound only"
 SOUND_ONLY_TICK = "Mute sound"
 # step 1's card while files are held over the window (1.18.134)
 DROP_TIP = "Or drag a movie, some episodes or a whole season's folder onto this window."
+# the word boxes under "Mute bad language as it plays" (1.0.94): step 2's own, by short names
+LIVE_WORD_BOXES = [("swearing", "Swearing"), ("slurs", "Slurs"), ("mild", "Mild words"),
+                   ("deity", "God's name"), ("minced", "Soft substitutes"),
+                   ("rude", "Rude words"), ("samesexwords", "Same-sex words")]
+LIVE_SAID = ("The same ticks as step 2: change them here or there. Sexual and crude words "
+             "follow step 2 too. Scenes aren't skipped: Start cleaning checks those.")
 DROP_READY = "Let go to choose these."
 DROP_EDGE = 3.0
 DRAG_OFF_MS = 150
@@ -1929,31 +1935,44 @@ class App(tk.Tk):
         # just watching, no checking first (1.0.9)
         just = look.Card(p1)
         just.pack(fill="x", pady=(X(14), 0), padx=(0, X(4)))
-        words = tk.Frame(just.body, bg=CARD)
+        top = tk.Frame(just.body, bg=CARD)
+        top.pack(fill="x")
+        words = tk.Frame(top, bg=CARD)
         words.pack(side="left", fill="x", expand=True, padx=(0, X(12)))
         tk.Label(words, text="Just want to watch?", bg=CARD, fg=INK, font=(HEAD, 10),
                  anchor="w").pack(anchor="w")
         tk.Label(words, text="Play any video or music file now, without checking it first. "
                  "One you cleaned here before can play clean, wherever it is now: "
                  "Cleaned before lists them all.", bg=CARD, fg=MUTED,
-                 font=(FONT, 9), wraplength=wrap_width(330), justify="left",
+                 # narrower than 330, which squeezed the Watch button at 940 wide (1.0.94)
+                 font=(FONT, 9), wraplength=wrap_width(280), justify="left",
                  anchor="w").pack(anchor="w", pady=(X(2), 0))
-        # bad language muted as it plays, no scan (1.0.91; the owner: "where it takes language
-        # only out real time"), by the ticks for cleaning; scenes still need Start cleaning
-        self.live_words = tk.BooleanVar(value=saved.get("live_words", True) is not False)
-        ttk.Checkbutton(words, text="Mute bad language as it plays (English videos)",
-                        variable=self.live_words).pack(anchor="w", pady=(X(4), 0))
-        tk.Label(words, text="It mutes the words you've ticked for cleaning. Scenes aren't "
-                 "skipped: Start cleaning checks those.", bg=CARD, fg=MUTED, font=(FONT, 9),
-                 wraplength=wrap_width(330), justify="left", anchor="w").pack(anchor="w")
-        buttons = tk.Frame(just.body, bg=CARD)
+        buttons = tk.Frame(top, bg=CARD)
         buttons.pack(side="right")
-        self.watch_btn = look.Pill(buttons, "\u25b6  Watch a video\u2026", self.watch_files,
+        self.watch_btn = look.Pill(buttons, "▶  Watch a video…", self.watch_files,
                                    kind="secondary", size=11, pad=(18, 9))
         self.watch_btn.pack(fill="x")
-        self.cleaned_btn = look.Pill(buttons, "Cleaned before\u2026", self.show_cleaned,
+        self.cleaned_btn = look.Pill(buttons, "Cleaned before…", self.show_cleaned,
                                      kind="secondary", size=11, pad=(18, 9))
         self.cleaned_btn.pack(fill="x", pady=(X(6), 0))
+        # bad language muted as it plays, no scan (1.0.91; the owner: "where it takes language
+        # only out real time"), by the ticks for cleaning; scenes still need Start cleaning.
+        # Its own row the card's full width, under the words and buttons (1.0.94)
+        live = tk.Frame(just.body, bg=CARD)
+        live.pack(fill="x", pady=(X(6), 0))
+        self.live_words = tk.BooleanVar(value=saved.get("live_words", True) is not False)
+        ttk.Checkbutton(live, text="Mute bad language as it plays (English videos)",
+                        variable=self.live_words).pack(anchor="w")
+        # the age and word boxes it mutes by, right under it, the very same ticks as step 2's
+        # (1.0.94; the owner: "should we have a small tick box like cleanstream right next to
+        # turning on?", then "Yes, linked"); filled in by _live_ticks once step 2 is built
+        self.live_box = tk.Frame(live, bg=CARD)
+        self.live_box.pack(anchor="w", fill="x", padx=(X(24), 0), pady=(X(4), 0))
+        # not "said": the update note's timer above finds its label by that name when it fires
+        live_said = tk.Label(live, text=LIVE_SAID, bg=CARD, fg=MUTED, font=(FONT, 9),
+                             wraplength=wrap_width(330), justify="left", anchor="w")
+        live_said.pack(anchor="w", pady=(X(4), 0))
+        self._fit_text(live_said, live)     # as wide as the card really is
         # Subtitles are always looked for online when a video has none: there was a switch
         # for it here (the owner, 2026-11-13: "that part says look for subtitles with a
         # choice. i think subtitles are important enough that they should be standard"), so
@@ -1995,12 +2014,14 @@ class App(tk.Tk):
         lang_box.bind("<MouseWheel>", lambda e: "break")    # scrolling past mustn't change it
         lang_var.trace_add("write", lambda *_: lang_shown.set(
             lang_names[engine.cvlang.choice(lang_var.get())]))
-        tk.Label(p1, text="Works with DRM-free files: DVD and Blu-ray rips, home videos and "
-                 "downloads without copy protection. Subtitles give the exact words, who's "
-                 "talking and descriptions like [kissing], so they're always used: the video's "
-                 "own, or ones found online when it has none. They get cleaned too.", bg=BG,
-                 fg=FAINT, font=(FONT, 9), wraplength=wrap_width(560),
-                 justify="left").pack(anchor="w", pady=(X(16), 0))
+        works = tk.Label(p1, text="Works with DRM-free files: DVD and Blu-ray rips, home videos "
+                         "and downloads without copy protection. Subtitles give the exact words, "
+                         "who's talking and descriptions like [kissing], so they're always used: "
+                         "the video's own, or ones found online when it has none. They get "
+                         "cleaned too.", bg=BG, fg=FAINT, font=(FONT, 9),
+                         wraplength=wrap_width(480), justify="left")
+        works.pack(anchor="w", pady=(X(16), 0))
+        self._fit_text(works, p1, self._px(8))  # it ran off both sides at 940 wide (1.0.94)
 
         # ----- step 2: what to remove
         p2 = pane(2)
@@ -2401,8 +2422,49 @@ class App(tk.Tk):
         self._picture_changed(save=False)
         tk.Label(p4, text="Your original files are never changed.", bg=BG, fg=FAINT,
                  font=(FONT, 9)).pack(anchor="w", pady=(X(14), 0))
+        self._live_ticks()
         self._refresh_labels()
         self._go_step(getattr(self, "_setup_step", 1))
+
+    def _live_ticks(self):
+        """Under "Mute bad language as it plays": the age and the word boxes, sharing step 2's
+        own variables, so a tick here is a tick there (and the reverse); greyed while the
+        main box is unticked."""
+        box = getattr(self, "live_box", None)
+        if box is None or not box.winfo_exists():
+            return
+        for w in box.winfo_children():
+            w.destroy()
+        X = self._px
+        row = tk.Frame(box, bg=CARD)
+        row.pack(anchor="w", fill="x")
+        tk.Label(row, text="Filtering for", bg=CARD, fg=MUTED, font=(FONT, 9)).pack(
+            side="left", padx=(0, X(6)))
+        look.Segmented(row, PROFILES, self.profile_var, command=self._profile_changed,
+                       size=9, bg=CARD, tray=AGE_TRAY, dim=AGE_TEXT, edge=LINE,
+                       on=ACCENT, on_ink="#FFFFFF").pack(side="left")
+        grid = tk.Frame(box, bg=CARD)
+        grid.pack(anchor="w", pady=(X(4), 0))
+        ticks = []
+        for n, (key, label) in enumerate(LIVE_WORD_BOXES):
+            v = self.opts.get(key)
+            if v is None:
+                continue
+            t = ttk.Checkbutton(grid, text=label, variable=v)
+            t.grid(row=n // 2, column=n % 2, sticky="w", padx=(0, X(18)), pady=X(1))
+            ticks.append(t)
+        self._live_tick_boxes = ticks
+
+        def grey(*_):
+            try:
+                on = bool(self.live_words.get())
+                for t in ticks:
+                    if t.winfo_exists():
+                        t.state(["!disabled"] if on else ["disabled"])
+            except tk.TclError:
+                pass
+        self.live_words.trace_add("write", grey)
+        grey()
 
     def share_learned(self):
         try:
