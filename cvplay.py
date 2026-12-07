@@ -663,6 +663,57 @@ def warm_said():
     return "programs started early: " + (", ".join(parts) or "none found")
 
 
+# ---------- the video's name kept off the programs' command lines (1.0.99) ----------
+# 1.0.98's opening.txt on the owner's laptop: the programs started early took 0.1 s each, but
+# every program started with the video's name on its command line still took 12.6 s to read
+# it (ffprobe), to start at all (mpv: Popen itself) or to send its first sound (ffmpeg), while
+# CleanView read the same file's start, middle and end at once. So the player gets the video
+# through a playlist file and ffprobe through "-/i" (its name read from a file). ffmpeg has no
+# such way (its "-i" can't be read from a file, and its list reader gave different sound), so
+# the listening still names it. `named_check` times a program given the name that never opens
+# the file, so opening.txt says whether the name alone is what's slow.
+def name_file(path, folder=None, called="probe name.txt"):
+    """A file holding just this video's name (UTF-8, no line end)."""
+    folder = Path(folder or APP_DATA / "play")
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder / called
+    f.write_bytes(str(path).encode("utf8"))
+    return f
+
+
+def probe(path, language="en"):
+    """engine.probe, with ffprobe reading the video's name from a file; as before if that
+    gets nothing (an ffprobe older than 7.0 doesn't know "-/i")."""
+    try:
+        named = ["-/i", str(name_file(path))]
+    except OSError:
+        named = None
+    if named:
+        try:
+            return engine.probe(path, language, named=named)
+        except engine.VideoError:
+            pass
+    return engine.probe(path, language)
+
+
+def named_check(path):
+    """Seconds for a program started with the video's name on its command line that only says
+    its version and never opens the file (for opening.txt)."""
+    began = time.monotonic()
+    subprocess.run([engine.cl._tool("ffprobe"), str(path), "-version"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=120,
+                   creationflags=0x08000000 if os.name == "nt" else 0)
+    return time.monotonic() - began
+
+
+def write_playlist(paths, folder):
+    """The player's list of videos, so their names aren't on its command line."""
+    f = Path(folder) / "now.m3u8"
+    f.write_text("#EXTM3U\n" + "".join(str(p) + "\n" for p in paths), encoding="utf8")
+    return f
+
+
 def get_player(progress=None):
     """Download mpv once (about 35 MB) into bin\\mpv. Unpacked with Windows' own tar.exe,
     which reads .7z files. Returns mpv.exe's path."""
@@ -720,7 +771,7 @@ def pipe_name():
     return "\\\\.\\pipe\\" + n if os.name == "nt" else str(Path(tempfile.gettempdir()) / f"{n}.sock")
 
 
-def command(exe, list_path, paths, wid=None, pipe=None):
+def command(exe, list_path, paths, wid=None, pipe=None, playlist=None):
     cmd = [str(exe), "--no-config", f"--script={SCRIPT}",
            # none of mpv's own controls, info screens, menus or keys: the window's big buttons
            # instead (the owner, 2026-11-14: "less ability to get info on the screen", and the
@@ -738,6 +789,8 @@ def command(exe, list_path, paths, wid=None, pipe=None):
     cmd.append(f"--wid={wid}" if wid is not None else "--autofit=85%")
     if pipe:
         cmd.append(f"--input-ipc-server={pipe}")
+    if playlist is not None:            # the videos' names in a file (1.0.99)
+        return cmd + [f"--playlist={playlist}"]
     return cmd + ["--"] + [str(p) for p in paths]
 
 
@@ -767,9 +820,10 @@ def play(entries, exe=None, wid=None, extra=(), start_at=None, sharpen=None):
     shader = SHARPENERS.get(sharpen)
     if shader is not None and shader.exists():      # missing: it just plays without it
         env[SHARPEN_ENV] = str(shader)
-    cmd = command(exe, list_path, [e["path"] for e in entries], wid, pipe)
-    at = cmd.index("--")
-    cmd[at:at] = list(extra) + ([f"--playlist-start={first}"] if first else [])
+    paths = [e["path"] for e in entries]
+    cmd = command(exe, list_path, paths, wid, pipe,
+                  playlist=write_playlist(paths, list_path.parent))
+    cmd[-1:-1] = list(extra) + ([f"--playlist-start={first}"] if first else [])
     log = open(list_path.parent / "player.txt", "w", encoding="utf8", errors="replace")
     try:
         proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=log,

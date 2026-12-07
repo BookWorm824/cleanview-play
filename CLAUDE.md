@@ -136,6 +136,21 @@ touch", then "keeping clean view as a save program only add a play now feature f
   again before the "Just want to watch?" picker if `WARM_AGAIN` (10 min) has passed;
   `warm_said` puts how long each took in opening.txt's second line. Not measured on her laptop
   yet. `test_warm_programs.py`.
+  Her opening.txt on 1.0.98 (she waited a few seconds after opening): the early starts took
+  0.1 s each, yet reading the video 12.7 s, starting the player 12.6 s (`Popen` itself) and the
+  listening's first sound 12.6 s again, while CleanView's own `fingerprint` read the file's
+  start, middle and end at once. She has no virus checker of her own (Windows' Defender, then).
+  So every program started with the video's name on its command line waits ~12.6 s, every time
+  (a fixed time, likely a check timing out; here a new 169 MB file costs ~0.5 s once). 1.0.99
+  keeps the name off the command lines it can: the player gets `now.m3u8` (`write_playlist`,
+  `command(playlist=)`, extras put before it), ffprobe gets `-/i "probe name.txt"`
+  (`cvplay.probe`, `name_file`; the shared `engine.probe(named=)`, keep it when merging; an
+  ffprobe before 7.0 gets nothing and it's tried the old way). ffmpeg's `-i` can't be read from
+  a file, and its concat list reader gave different sound and failed odd names, so the
+  listening (`cvlive._audio`) still names it. `named_check` (ffprobe given the name and
+  `-version`, never opening it) runs beside the probe and writes "a program named with the
+  video: N s" to opening.txt, to show whether the name alone is what's slow.
+  `test_name_off_command_line.py` (real ffprobe and mpv, hidden, an odd name).
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on

@@ -237,7 +237,11 @@ class Player(unittest.TestCase):
         cmd, env = started[0]
         self.assertEqual(env[cvplay.LIST_ENV], str(support.APP_DATA / "play" / "now.json"))
         self.assertEqual(env[cvplay.REMOTE_ENV], "1")        # keys and clicks to the window
-        self.assertEqual(cmd[-1], str(video))
+        # the videos' names in a playlist file, not on the command line (1.0.99)
+        playlist = support.APP_DATA / "play" / "now.m3u8"
+        self.assertEqual(cmd[-1], f"--playlist={playlist}")
+        self.assertNotIn(str(video), cmd)
+        self.assertEqual(playlist.read_text(encoding="utf8").splitlines(), ["#EXTM3U", str(video)])
         self.assertIn(f"--input-ipc-server={first.pipe}", cmd)
         self.assertNotEqual(first.pipe, second.pipe)
         self.assertTrue(first.stopped, "playing again closes the player that was open")

@@ -6138,8 +6138,16 @@ class App(tk.Tk):
                 if st:
                     before[x] = st
                 elif live and Path(x).suffix.lower() in cvplay.VIDEO_TYPES:
+                    if x == paths[0]:   # is the name alone what's slow? (1.0.99)
+                        def check(x=x):
+                            try:
+                                w.mark(f"a program named with the video: "
+                                       f"{cvplay.named_check(x):.1f} s")
+                            except Exception as ex:
+                                w.mark(f"a program named with the video: {type(ex).__name__}")
+                        threading.Thread(target=check, daemon=True, name="named check").start()
                     try:                # its sound track and length (a moment)
-                        info = engine.probe(x)
+                        info = cvplay.probe(x)
                     except Exception:   # no sound, copy-protected, not a video: as it is
                         info = None
                     w.mark(f"read what's in the video: {bool(info)}")

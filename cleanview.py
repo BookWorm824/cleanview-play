@@ -492,12 +492,13 @@ def _dar(v):
     return w * sar / h if h else 16 / 9
 
 
-def probe(path, language="en"):
+def probe(path, language="en", named=None):
     """What's in the video. language: the sound track in that language is the one listened
-    to (an untagged one counts as that language too)."""
+    to (an untagged one counts as that language too). named: how ffprobe is told the file
+    (CleanView Play: ["-/i", a file holding its name]); else its name."""
     r = cl.run([cl._tool("ffprobe"), "-v", "error", "-show_streams", "-show_format",
-                "-of", "json", str(path)], capture_output=True, text=True, encoding="utf8",
-               errors="replace")
+                "-of", "json"] + (named or [str(path)]), capture_output=True, text=True,
+               encoding="utf8", errors="replace")
     try:
         info = json.loads(r.stdout or "{}")
     except ValueError:
