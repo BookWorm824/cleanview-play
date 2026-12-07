@@ -43,6 +43,10 @@ LEAD = 3.0              # checked this far ahead before it plays on
 GUARD = 3.0             # the last seconds heard wait for the next part (a phrase across the edge)
 BACK = 20.0             # seconds before the new part read again with it (the words around)
 CHUNK, OVERLAP = 30.0, 2.0      # as CleanView listens (engine.transcribe)
+# the steps, said beside "Checking the language ahead…" while a video waits (1.0.95)
+STARTING, LOADING, READING, LISTENING = ("starting", "getting the listening ready",
+                                         "reading the subtitles", "listening")
+LOG_MOST = 40           # steps kept for a problem note
 START_EARLY = 1.0       # listening after a jump starts this much before it (a word cut in half)
 MOST_CHECKED = engine.RANGES_PER_FILTER     # stretches the player is told are checked
 LIVE_KINDS = engine.LIST_WORDS_ONLY         # the phrase lists that need no AI
@@ -306,6 +310,12 @@ class LiveWords:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
+        # which step it's on, said while the video waits, and when each began (1.0.95: on the
+        # owner's laptop a video waited on "Checking the language ahead…" for good; here it's
+        # ready in about 4 s)
+        self.stage = STARTING
+        self.log = []
+        self._began = time.monotonic()
 
     # the window's side
     def start(self):
@@ -330,6 +340,10 @@ class LiveWords:
         with self._lock:
             to = checked_to(self.checked, t)
         return to >= t + lead or (self.end is not None and to >= self.end - 0.05)
+
+    def _step(self, stage, note=""):
+        self.stage = stage
+        self.log.append(f"{time.monotonic() - self._began:6.1f} s  {stage}{note}")
 
     def _publish(self, mutes=(), checked=(), words=()):
         with self._lock:
@@ -403,17 +417,21 @@ class LiveWords:
     # the work
     def _run(self):
         try:
+            self._step(STARTING)
             if self.info is None:
                 self.info = engine.probe(self.path)
             self.end = self.info.get("duration") or None
             if self._stop.is_set():
                 return
+            self._step(LOADING, f" (sound track {self.info['audio'].get('index')}, "
+                       f"{self.info['audio'].get('channels')} channels, {self.end} s)")
             subs = threading.Thread(target=self._read_subtitles, daemon=True,
                                     name="live subtitles")
             subs.start()
             try:
                 hear = self._listener()
             except NoModel:
+                self._step(READING, " (no speech model)")
                 subs.join()                     # the subtitles alone, if there are some
                 if not self._subs:
                     raise
@@ -424,9 +442,11 @@ class LiveWords:
                     self._update()
                 return
             self.how = "listening"
+            self._step(LISTENING)
             self._listen(hear)
         except Exception as ex:
             self.details = traceback.format_exc()
+            self._step("stopped", f": {ex!r}")
             self.failed = str(ex) if isinstance(ex, engine.VideoError) else \
                 "The language couldn't be checked as it plays."
 
@@ -516,6 +536,8 @@ class LiveWords:
             except KeyboardInterrupt:           # stopped
                 break
             offset += run["start"]
+            if len(self.log) < LOG_MOST:
+                self._step(LISTENING, f" (heard to {offset:.0f} s)")
             words = hear(seg, offset, run["first"], last)
             if not words and not centre_sure and run["first"] and len(seg) > engine.SR * 5:
                 # the centre channel may be silent: the whole mix for the same part

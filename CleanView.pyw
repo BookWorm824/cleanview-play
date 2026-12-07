@@ -683,6 +683,10 @@ def cvplay_same(p):
 
 
 SHARPEN_NAMES = {"off": "Off", "cartoon": "Cartoons", "live": "Live action"}
+# Hidden and off for everyone (1.0.95, 2026-12-05): on her laptop a video never started with
+# sharpening on (the owner: "the sharpening is doing it", "i waited 30 secinds and nothing"),
+# then "Yes, hide it". True brings the button back; try it in the real player first.
+SHARPEN_SHOWN = False
 
 
 class Watching(tk.Frame):
@@ -734,6 +738,7 @@ class Watching(tk.Frame):
         # settings it mutes by, and the version of its mutes the player was last given
         self.live, self.live_opts, self.live_info = {}, None, {}
         self._live_sent, self._live_seen, self._live_hold = {}, None, False
+        self._live_waits, self._live_noted = None, set()    # since when held; noted (1.0.95)
         self.bar = tk.Frame(self, bg=PLAYER_BAR)
         self.bar.pack(side="bottom", fill="x")
         self._bar_shown = True
@@ -1023,6 +1028,8 @@ class Watching(tk.Frame):
 
     # ---------- bad language muted as it plays (1.0.91) ----------
     LIVE_WAIT = "Checking the language ahead…"
+    LIVE_PLAYER = "waiting for the player"
+    LIVE_STUCK = 45         # seconds held before what it's doing is noted for a problem note
 
     def _live_step(self, v, t, st):
         """For a video played with live muting: keep its listening told where the viewer is,
@@ -1046,7 +1053,7 @@ class Watching(tk.Frame):
             self._live_sent.pop(path, None)
             self._live_hold = True
         if cvplay_same(seen) != cvplay_same(path):
-            return self.LIVE_WAIT
+            return self._live_waiting(lw, path, seen, t, st, self.LIVE_PLAYER)
         pos = max(0.0, t or 0.0)
         lw.at(pos)
         if self._live_sent.get(path) != lw.version:
@@ -1055,16 +1062,55 @@ class Watching(tk.Frame):
         ok = lw.ready(pos)
         if self._live_hold:
             if not ok:
-                return self.LIVE_WAIT
+                return self._live_waiting(lw, path, seen, t, st)
             # from the same spot again, so the sound held back before is played with the mutes
             self.remote.send("seek", round(pos, 3), "absolute+exact")
             self.remote.send("set", "pause", "no")
             self._live_hold = False
+            self._live_waits = None
         elif not ok and not st.get("pause"):
             self.remote.send("set", "pause", "yes")
             self._live_hold = True
-            return self.LIVE_WAIT
+            return self._live_waiting(lw, path, seen, t, st)
         return None
+
+    def _live_waiting(self, lw, path, seen, t, st, doing=None):
+        """What to say while a live video waits: the step it's on (1.0.95). Held longer than
+        LIVE_STUCK, what everything was doing is noted once for the problem note offered next
+        time (the owner's laptop waited for good; nothing showed why)."""
+        now = time.monotonic()
+        if self._live_waits is None:
+            self._live_waits = now
+        if now - self._live_waits > self.LIVE_STUCK and path not in self._live_noted:
+            self._live_noted.add(path)
+            try:
+                self._note_live_stuck(lw, path, seen, t, st, now - self._live_waits)
+            except Exception:
+                pass
+        return f"{self.LIVE_WAIT} ({doing or lw.stage})"
+
+    def _note_live_stuck(self, lw, path, seen, t, st, waited):
+        names = {th.ident: th.name for th in threading.enumerate()}
+        stacks = []
+        for ident, frame in sys._current_frames().items():
+            if names.get(ident, "").startswith("live"):
+                stacks.append(f"--- {names[ident]} ---\n"
+                              + "".join(traceback.format_stack(frame)[-12:]).rstrip())
+        with lw._lock:
+            checked = list(lw.checked)[:6]
+        _add_problem_note("\n".join([
+            f"CleanView {_app_version()}: a video played with the language muted as it plays "
+            f"waited {waited:.0f} s on “{self.LIVE_WAIT}” "
+            f"({time.strftime('%Y-%m-%d %H:%M')}).",
+            f"Video: {Path(path).name}",
+            f"Player says loaded: {Path(seen).name if seen else seen!r}; same: "
+            f"{cvplay_same(seen) == cvplay_same(path)}; time {t}; paused {st.get('pause')}",
+            f"Step: {lw.stage}; how: {lw.how}; failed: {lw.failed}; checked: {checked}; "
+            f"mutes {len(lw.mutes)}; listening alive: "
+            f"{lw._thread is not None and lw._thread.is_alive()}",
+            "Steps:", *lw.log, *stacks,
+            f"Player said: {cvplay.player_said()[-800:] if hasattr(cvplay, 'player_said') else ''}",
+        ]))
 
     def _live_failed(self, lw):
         if lw.details:
@@ -1143,7 +1189,7 @@ class App(tk.Tk):
         self.theme = "dark" if self._load_settings().get("theme") == "dark" else "light"
         use_theme(self.theme)
         self.sharpen = self._load_settings().get("sharpen")
-        if self.sharpen not in SHARPEN_NAMES:
+        if self.sharpen not in SHARPEN_NAMES or not SHARPEN_SHOWN:
             self.sharpen = "off"
         self.configure(bg=BG)
         self.after(80, self._title_bar)
@@ -1820,10 +1866,11 @@ class App(tk.Tk):
                                    lambda: self._text_size_menu(self.size_link), icon="text",
                                    size=9, fg=MUTED, bold=False)
         self.size_link.pack(anchor="w", pady=X(3))
-        self.sharpen_link = look.link(extras, f"Sharpening: {SHARPEN_NAMES[self.sharpen]}",
-                                      lambda: self._sharpen_menu(self.sharpen_link),
-                                      icon="eye", size=9, fg=MUTED, bold=False)
-        self.sharpen_link.pack(anchor="w", pady=X(3))
+        if SHARPEN_SHOWN:
+            self.sharpen_link = look.link(extras, f"Sharpening: {SHARPEN_NAMES[self.sharpen]}",
+                                          lambda: self._sharpen_menu(self.sharpen_link),
+                                          icon="eye", size=9, fg=MUTED, bold=False)
+            self.sharpen_link.pack(anchor="w", pady=X(3))
         look.link(extras, "Check for updates", lambda: self._check_update(manual=True),
                   icon="refresh", size=9, fg=MUTED, bold=False).pack(anchor="w", pady=X(3))
         # short enough for the column at any text size (1.18.158: "Send what CleanView Save

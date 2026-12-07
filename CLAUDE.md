@@ -64,6 +64,10 @@ touch", then "keeping clean view as a save program only add a play now feature f
   keep both in version.json's `files`**, with cvplay.py, cvplay.lua and cvopenwith.py. The owner
   left NVIDIA's RTX Video out (2026-11-30). Only compared in still pictures made with ffmpeg:
   not yet tried in the player, and smooth playing isn't checked on any PC.
+  **Hidden and off for everyone since 1.0.95** (2026-12-07; on her laptop no video started
+  with it on: the owner: "the sharpening is doing it", "i waited 30 secinds and nothing", then
+  "Yes, hide it"): `SHARPEN_SHOWN = False` hides the button and plays every saved choice as
+  Off. Bring it back only after trying it in the real player on her laptop.
   `test_play_sharpen.py` starts no player and opens no window. The owner's PC has crashed with a
   graphics error: warn the owner, have them save their work and get a yes before any graphics
   test or the full tests.
@@ -94,6 +98,14 @@ touch", then "keeping clean view as a save program only add a play now feature f
   add. Without the speech model: the subtitles alone; with neither, it says so and stops. Her
   laptop's speed isn't measured. **Merging CleanView: keep `cvlive.py` in version.json's
   `files`.** `test_play_live.py` (the real player hidden with `--hwdec=no`, no window shown).
+  **On her laptop a live video waited for good** (2026-12-07, on 1.0.94: the middle said
+  "Opening…", under it "Checking the language ahead…"; player.txt had only two harmless
+  UDTA lines; here the model loads in 2.1 s and hears 30 s in 1.3 s, ready in about 4 s;
+  not found). 1.0.95: `LiveWords.stage` / `log` (`STARTING`, `LOADING`, `READING`,
+  `LISTENING`) show beside the wait ("Checking the language ahead… (listening)"; "(waiting
+  for the player)" until cvplay.lua says it's loaded), and held over `LIVE_STUCK` (45 s)
+  `_note_live_stuck` writes the steps, the live threads' stacks and what the player said to
+  the problem note offered next start (it goes to the inbox, Drive "CleanView learned").
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on

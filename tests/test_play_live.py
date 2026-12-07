@@ -165,6 +165,14 @@ class Listening(unittest.TestCase):
         self.assertGreaterEqual(damn["e"], 75.3)
         self.assertNotIn("not(", lw.af(), "all of it checked")
 
+    def test_says_which_step_its_on(self):
+        lw = self.live()
+        self.assertTrue(wait_for(lambda: lw.ready(0.0)))
+        self.assertEqual(lw.stage, cvlive.LISTENING)
+        steps = [line.split(" s  ", 1)[1] for line in lw.log]
+        self.assertEqual(steps[:3], ["starting", steps[1], "listening"])
+        self.assertTrue(steps[1].startswith("getting the listening ready (sound track"))
+
     def test_waits_when_far_enough_ahead_and_follows_a_jump(self):
         with mock.patch.object(cvlive, "AHEAD", 20.0):
             lw = self.live()
@@ -301,6 +309,10 @@ class FakeLive:
         self.path, self.opts, self.info = path, opts, info
         self.version, self.ok, self.failed, self.details, self.pos = 1, False, None, None, None
         self.stopped = False
+        self.stage, self.log, self.how = cvlive.LISTENING, ["   0.0 s  listening"], "listening"
+        self.checked, self.mutes, self._thread = [], [], None
+        import threading
+        self._lock = threading.Lock()
 
     def start(self):
         FakeLive.made.append(self)
@@ -397,7 +409,8 @@ class InTheWindow(unittest.TestCase):
             w = self.app.watching
             r = w.remote
             w._tick()
-            self.assertEqual(w.time_lbl.cget("text"), "Checking the language ahead…")
+            self.assertEqual(w.time_lbl.cget("text"),
+                             "Checking the language ahead… (waiting for the player)")
             lw, = FakeLive.made
             self.assertTrue(lw.opts.get("swearing"), "the ticks for cleaning")
             self.assertEqual(r.sent, [], "nothing until the script says it's loaded")
@@ -405,7 +418,7 @@ class InTheWindow(unittest.TestCase):
                             "time-pos": 0.0, "pause": True, "duration": 20.0})
             w._tick()
             self.assertEqual(r.sent, [("set", "af", "filters v1")])
-            self.assertEqual(w.time_lbl.cget("text"), "Checking the language ahead…")
+            self.assertEqual(w.time_lbl.cget("text"), "Checking the language ahead… (listening)")
             lw.ok = True
             w._tick()
             self.assertEqual(r.sent[1:], [("seek", 0.0, "absolute+exact"),
@@ -420,9 +433,34 @@ class InTheWindow(unittest.TestCase):
             r.state["time-pos"] = 15.0
             w._tick()
             self.assertEqual(r.sent[4:], [("set", "pause", "yes")])
-            self.assertEqual(w.time_lbl.cget("text"), "Checking the language ahead…")
+            self.assertEqual(w.time_lbl.cget("text"), "Checking the language ahead… (listening)")
         w.finish()
         self.assertTrue(lw.stopped, "listening stops with the player")
+
+    def test_held_too_long_is_noted_once(self):
+        """1.0.95: on the owner's laptop a video waited for good; what it was doing is noted
+        for the problem note offered next time."""
+        notes = []
+        with mock.patch.object(ui.cvlive, "LiveWords", FakeLive),                 mock.patch.object(ui, "_add_problem_note", notes.append):
+            self.watch()
+            w = self.app.watching
+            r = w.remote
+            r.state.update({"user-data/cvplay/live": str(self.video), "time-pos": 0.0,
+                            "pause": True, "duration": 20.0})
+            w._tick()
+            lw, = FakeLive.made
+            lw.stage = cvlive.LOADING
+            w._tick()
+            self.assertEqual(w.time_lbl.cget("text"),
+                             "Checking the language ahead… (getting the listening ready)")
+            self.assertEqual(notes, [], "not yet")
+            w._live_waits -= w.LIVE_STUCK + 1
+            w._tick()
+            w._tick()
+        self.assertEqual(len(notes), 1, "once")
+        self.assertIn("Some Show S01E01.mp4", notes[0])
+        self.assertIn("Step: getting the listening ready", notes[0])
+        self.assertIn("same: True", notes[0])
 
     def test_it_says_plainly_if_it_cant(self):
         shown = []
