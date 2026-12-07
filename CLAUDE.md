@@ -106,6 +106,17 @@ touch", then "keeping clean view as a save program only add a play now feature f
   for the player)" until cvplay.lua says it's loaded), and held over `LIVE_STUCK` (45 s)
   `_note_live_stuck` writes the steps, the live threads' stacks and what the player said to
   the problem note offered next start (it goes to the inbox, Drive "CleanView learned").
+  Then (the owner: "its probably not 45 seconds total. but cleanstream is just a second amd
+  most of the delay it say 'opening'"): it was slow, not stuck, and the big middle label said
+  "Opening…" through the whole wait. 1.0.96: the middle says the step too; the speech model is
+  loaded once and kept (`cvlive.recognizer`, `_model`), started while she picks the file
+  (`cvlive.warm` in `watch_files`); the first video's listening starts as soon as it's probed,
+  while the player starts (`w.live[x]` in `go`); where the viewer waits a `FIRST_CHUNK` (8 s)
+  piece is heard first, then the usual 30 s. Here, with the real model on a 2-minute video:
+  4.7 s to ready before, 2.1 s after (1.1 s of it the model still loading after 1 s of
+  choosing). One piece heard at a time (`_decoding`). Her laptop not measured.
+  `test_play_live.RealPlayer` fails now and then on 1.0.95 too (the hidden player's first
+  tenth of a second silent): flaky, not this change.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on

@@ -986,6 +986,8 @@ class Watching(tk.Frame):
             said = self.status              # until the picture comes up
         if live_said:
             said = live_said
+            if not self.played:     # in the middle too, not "Opening…" (1.0.96)
+                self.msg.config(text=live_said)
         if time.monotonic() - self._loud < 2 and st.get("volume") is not None:
             said = f"Volume {round(st['volume'])}%     " + said
         self.time_lbl.config(text=said)
@@ -1120,7 +1122,7 @@ class Watching(tk.Frame):
                              "Start cleaning checks it fully instead.", parent=self.app)
 
     def _live_stop(self):
-        for lw in self.live.values():
+        for lw in list(self.live.values()):     # one may be added meanwhile
             lw.stop()
 
     def finish(self, ended=False):
@@ -5954,6 +5956,11 @@ class App(tk.Tk):
         if find is not None:
             paths = [find.get("path") or ""]
         if paths is None:
+            try:            # the speech model loads while she picks a video (1.0.96)
+                if cvlive.wanted(dict(self._current_opts(), live=self._live_words_on())):
+                    cvlive.warm()
+            except Exception:
+                pass
             kinds = " ".join("*" + t for t in cvplay.VIDEO_TYPES)
             sounds = " ".join("*" + t for t in cvplay.AUDIO_TYPES)
             paths = filedialog.askopenfilenames(
@@ -6096,6 +6103,11 @@ class App(tk.Tk):
                     if info:
                         as_is[x] = cvplay.live_entry(x, info)
                         w.live_info[x] = info
+                        if x == paths[0] and x not in w.live:
+                            # listening starts now, while the player starts (1.0.96)
+                            lw = w.live[x] = cvlive.LiveWords(x, opts, info=info).start()
+                            if w.closing:
+                                lw.stop()
             try:
                 cvplay.mark_used([st.get("_view") for st in before.values()], APP_DATA)
             except Exception:

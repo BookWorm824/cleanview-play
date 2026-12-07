@@ -43,6 +43,9 @@ LEAD = 3.0              # checked this far ahead before it plays on
 GUARD = 3.0             # the last seconds heard wait for the next part (a phrase across the edge)
 BACK = 20.0             # seconds before the new part read again with it (the words around)
 CHUNK, OVERLAP = 30.0, 2.0      # as CleanView listens (engine.transcribe)
+# where the viewer is waiting, a short piece is heard first, so it plays sooner (1.0.96; the
+# owner: "cleanstream is just a second and most of the delay it say 'opening'")
+FIRST_CHUNK = 8.0
 # the steps, said beside "Checking the language ahead…" while a video waits (1.0.95)
 STARTING, LOADING, READING, LISTENING = ("starting", "getting the listening ready",
                                          "reading the subtitles", "listening")
@@ -52,6 +55,35 @@ MOST_CHECKED = engine.RANGES_PER_FILTER     # stretches the player is told are c
 LIVE_KINDS = engine.LIST_WORDS_ONLY         # the phrase lists that need no AI
 SILENT = "lavfi=[volume=volume=0]"          # nothing checked yet
 WORK = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "CleanView Play" / "live"
+
+
+_model = {"lock": threading.Lock(), "rec": None}
+_decoding = threading.Lock()            # one piece heard at a time, whichever video
+
+
+def recognizer():
+    """The speech model, loaded once and kept while CleanView is open (1.0.96: each video
+    loaded it again, seconds on a laptop, before the first word was heard)."""
+    if not Path(cl.DEFAULT_MODEL).exists():
+        raise NoModel("The speech model isn't installed.")
+    with _model["lock"]:
+        if _model["rec"] is None:
+            _model["rec"] = cl.load_recognizer(cl.DEFAULT_MODEL,
+                                               max(1, min(4, (os.cpu_count() or 2) // 2)))
+        return _model["rec"]
+
+
+def warm():
+    """Start loading the speech model now, in the background (while a video is chosen)."""
+    if _model["rec"] is not None or not Path(cl.DEFAULT_MODEL).exists():
+        return
+
+    def go():
+        try:
+            recognizer()
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True, name="live warm").start()
 
 
 def work_key(path):
@@ -480,17 +512,18 @@ class LiveWords:
         if rec is None:
             if not Path(cl.DEFAULT_MODEL).exists():
                 raise NoModel("The speech model isn't installed.")
-            threads = self.threads or max(1, min(4, (os.cpu_count() or 2) // 2))
-            rec = cl.load_recognizer(cl.DEFAULT_MODEL, threads)
+            rec = cl.load_recognizer(cl.DEFAULT_MODEL, self.threads) if self.threads \
+                else recognizer()
 
         def hear(seg, offset, first, last):
             if len(seg) <= engine.SR * 0.2:
                 return []
-            s = rec.create_stream()
-            s.accept_waveform(engine.SR, seg)
-            rec.decode_stream(s)
+            with _decoding:
+                s = rec.create_stream()
+                s.accept_waveform(engine.SR, seg)
+                rec.decode_stream(s)
             lo = offset + (OVERLAP / 2 if not first else -1)
-            hi = offset + CHUNK - OVERLAP / 2 if not last else 1e12
+            hi = offset + len(seg) / engine.SR - OVERLAP / 2 if not last else 1e12
             return [w for w in cl.tokens_to_words(s.result, offset) if lo <= w["s"] < hi]
         return hear
 
@@ -505,8 +538,8 @@ class LiveWords:
         return cmd + ["-map", f"0:{a['index']}", "-vn", "-sn", *engine._mono(a, dialogue),
                       "-ar", str(engine.SR), "-f", "f32le", "-"]
 
-    def _chunks(self, start, dialogue):
-        return engine._stream_chunks(self._audio(start, dialogue), CHUNK, OVERLAP,
+    def _chunks(self, start, dialogue, size=CHUNK):
+        return engine._stream_chunks(self._audio(start, dialogue), size, OVERLAP,
                                      self._stop.is_set)
 
     def _listen(self, hear):
@@ -524,9 +557,11 @@ class LiveWords:
                 if run is not None:
                     run["chunks"].close()
                 begin = max(0.0, todo - START_EARLY) if todo > 0.05 else 0.0
+                # the viewer waits right there: a short piece first, then the usual ones
+                size = FIRST_CHUNK if todo - self.pos < LEAD + 1 else CHUNK
                 run = {"start": begin, "from": todo if begin else 0.0, "done": todo,
                        "lines": todo, "words": [], "first": True, "over": False,
-                       "chunks": self._chunks(begin, dialogue)}
+                       "size": size, "chunks": self._chunks(begin, dialogue, size)}
             try:
                 offset, seg, last = next(run["chunks"])
             except StopIteration:
@@ -552,7 +587,7 @@ class LiveWords:
             run["first"] = False
             run["words"] += words
             heard = (self.end or offset + len(seg) / engine.SR) + 3600.0 if last \
-                else offset + CHUNK - OVERLAP / 2
+                else offset + run["size"] - OVERLAP / 2
             upto = heard if last else heard - GUARD
             near = [w for w in run["words"] if w["s"] >= run["done"] - BACK]
             mutes, lines = heard_mutes(near, self.opts, self.path, audio, since=run["done"],
@@ -561,7 +596,7 @@ class LiveWords:
             self._snap_extra(audio)
             run["done"], run["lines"] = upto, max(run["lines"], lines)
             run["words"] = [w for w in run["words"] if w["s"] >= upto - 2 * BACK]
-            if last:
+            if last or run["size"] < CHUNK:     # the short piece: on with the usual ones
                 run["over"] = True
 
     def _whole_mix(self, start, length):

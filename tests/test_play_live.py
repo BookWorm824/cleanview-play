@@ -33,7 +33,7 @@ def fake_hear(script=WORDS):
     keeps them (the overlap between parts heard once)."""
     def hear(seg, offset, first, last):
         lo = offset + (cvlive.OVERLAP / 2 if not first else -1)
-        hi = offset + cvlive.CHUNK - cvlive.OVERLAP / 2 if not last else 1e12
+        hi = offset + len(seg) / engine.SR - cvlive.OVERLAP / 2 if not last else 1e12
         end = offset + len(seg) / engine.SR
         return [{"t": t, "s": s, "e": s + 0.3} for t, s in script
                 if lo <= s < hi and offset <= s < end]
@@ -165,6 +165,35 @@ class Listening(unittest.TestCase):
         self.assertGreaterEqual(damn["e"], 75.3)
         self.assertNotIn("not(", lw.af(), "all of it checked")
 
+    def test_a_short_piece_first_where_the_viewer_waits(self):
+        """1.0.96 (the owner: "cleanstream is just a second"): the first 8 s are heard on their
+        own, so the video may start before a whole 30 s piece is heard."""
+        sizes = []
+        inner = fake_hear()
+
+        def hear(seg, offset, first, last):
+            sizes.append(round(len(seg) / engine.SR))
+            return inner(seg, offset, first, last)
+        lw = cvlive.LiveWords(self.video, OPTS, hear=hear, workdir=self.tmp / "work").start()
+        self.addCleanup(lw.stop)
+        self.assertTrue(wait_for(lambda: cvlive.next_unchecked(lw.checked, 0, lw.end) is None))
+        self.assertEqual(sizes[0], cvlive.FIRST_CHUNK)
+        self.assertEqual(sizes[1], cvlive.CHUNK)
+        self.assertEqual([m["raw"] for m in lw.mutes], ["what the hell", "damn"],
+                         "the same words found")
+
+    def test_the_speech_model_is_loaded_once(self):
+        loads = []
+        with mock.patch.object(cvlive.cl, "DEFAULT_MODEL", self.tmp), \
+                mock.patch.object(cvlive.cl, "load_recognizer",
+                                  lambda *a: loads.append(a) or object()), \
+                mock.patch.dict(cvlive._model, {"rec": None}):
+            cvlive.warm()
+            self.assertTrue(wait_for(lambda: cvlive._model["rec"] is not None))
+            first = cvlive.recognizer()
+            self.assertIs(cvlive.recognizer(), first)
+        self.assertEqual(len(loads), 1)
+
     def test_says_which_step_its_on(self):
         lw = self.live()
         self.assertTrue(wait_for(lambda: lw.ready(0.0)))
@@ -182,6 +211,8 @@ class Listening(unittest.TestCase):
             self.assertFalse(lw.ready(70))
             lw.at(70.0)                 # the viewer jumped ahead
             self.assertTrue(wait_for(lambda: lw.ready(70)))
+            # a short piece first (1.0.96), then on past "damn" at 75 s
+            self.assertTrue(wait_for(lambda: cvlive.checked_to(lw.checked, 70) > 77))
         self.assertIn("damn", [m["raw"] for m in lw.mutes])
         self.assertNotIn("what the hell", [m["raw"] for m in lw.mutes], "jumped past it")
         self.assertIn("not(", lw.af(), "what it skipped stays silent")
