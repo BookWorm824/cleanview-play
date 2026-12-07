@@ -45,7 +45,8 @@ BACK = 20.0             # seconds before the new part read again with it (the wo
 CHUNK, OVERLAP = 30.0, 2.0      # as CleanView listens (engine.transcribe)
 # where the viewer is waiting, a short piece is heard first, so it plays sooner (1.0.96; the
 # owner: "cleanstream is just a second and most of the delay it say 'opening'")
-FIRST_CHUNK = 8.0
+FIRST_CHUNK = 16.0      # 1.0.97: at 8 s it started, then stopped again for the next piece
+START_LEAD = 8.0        # checked this far ahead before it first plays (the next piece meanwhile)
 # the steps, said beside "Checking the language ahead…" while a video waits (1.0.95)
 STARTING, LOADING, READING, LISTENING = ("starting", "getting the listening ready",
                                          "reading the subtitles", "listening")

@@ -726,6 +726,8 @@ class Watching(tk.Frame):
         self.app, self.entries, self.on_done = app, entries, on_done
         self.status = status or "Opening\u2026"
         self.remote = self.proc = None
+        self.times, self._began = [], time.monotonic()      # each step of opening (1.0.97)
+        self.mark("player window up")
         self.played = False         # the picture started (the player said where it was)
         self.full = False
         self.drag = None            # where the bar is being dragged to (0-1)
@@ -739,6 +741,7 @@ class Watching(tk.Frame):
         self.live, self.live_opts, self.live_info = {}, None, {}
         self._live_sent, self._live_seen, self._live_hold = {}, None, False
         self._live_waits, self._live_noted = None, set()    # since when held; noted (1.0.95)
+        self.played_live = False    # the first start after checking (START_LEAD, 1.0.97)
         self.bar = tk.Frame(self, bg=PLAYER_BAR)
         self.bar.pack(side="bottom", fill="x")
         self._bar_shown = True
@@ -845,6 +848,20 @@ class Watching(tk.Frame):
             self.hold = (frac, time.monotonic() + 0.8)
 
     # ---------- playing ----------
+    OPENING_LOG = APP_DATA / "play" / "opening.txt"
+
+    def mark(self, what):
+        """When each step of opening a video happened, written to play\\opening.txt (1.0.97;
+        on the owner's laptop a live video said "Opening…" for about 20 s, not seen here)."""
+        try:
+            self.times.append(f"{time.monotonic() - self._began:6.1f} s  {what}")
+            self.OPENING_LOG.parent.mkdir(parents=True, exist_ok=True)
+            self.OPENING_LOG.write_text(
+                f"CleanView {_app_version()}, {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+                + "\n".join(self.times) + "\n", encoding="utf8")
+        except Exception:
+            pass
+
     def set_status(self, text):
         """What it's doing before the picture comes up: in the middle and beside the time."""
         self.status = text
@@ -870,9 +887,11 @@ class Watching(tk.Frame):
 
         def go():
             try:
+                self.mark("starting the player")
                 proc = cvplay.play(self.entries, exe, wid=wid, extra=self.extra,
                                    start_at=start_at,
                                    sharpen=getattr(self.app, "sharpen", None))
+                self.mark("player started")
                 remote = cvplay.Remote(proc.pipe, proc)
             except Exception as ex:
                 tb = traceback.format_exc()
@@ -887,6 +906,7 @@ class Watching(tk.Frame):
             threading.Thread(target=remote.close, daemon=True, name="player close").start()
             return
         self.proc, self.remote = proc, remote
+        self._said_ready = False
         self._tick_id = self.after(150, self._tick)
 
     def _not_started(self, ex, tb, on_error):
@@ -966,7 +986,11 @@ class Watching(tk.Frame):
                 return
         st = self._state()
         v, t = self._now()
+        if r is not None and not getattr(self, "_said_ready", True) and r.ready.is_set():
+            self._said_ready = True
+            self.mark("talking to the player")
         if t is not None and not self.played:
+            self.mark(f"the player says where it is ({t:.1f} s)")
             self.played = True
             self.picture_after = round(time.monotonic() - self.started, 1)
             self.msg.place_forget()
@@ -1052,6 +1076,7 @@ class Watching(tk.Frame):
         seen = st.get("user-data/cvplay/live")
         if seen != self._live_seen:         # a video loaded (cvplay.lua): paused, silent
             self._live_seen = seen
+            self.mark(f"the player has the video loaded: {bool(seen)}")
             self._live_sent.pop(path, None)
             self._live_hold = True
         if cvplay_same(seen) != cvplay_same(path):
@@ -1061,7 +1086,8 @@ class Watching(tk.Frame):
         if self._live_sent.get(path) != lw.version:
             self.remote.send("set", "af", lw.af())
             self._live_sent[path] = lw.version
-        ok = lw.ready(pos)
+        ok = lw.ready(pos, cvlive.START_LEAD if self._live_hold and not self.played_live
+                      else cvlive.LEAD)
         if self._live_hold:
             if not ok:
                 return self._live_waiting(lw, path, seen, t, st)
@@ -1070,6 +1096,9 @@ class Watching(tk.Frame):
             self.remote.send("set", "pause", "no")
             self._live_hold = False
             self._live_waits = None
+            if not self.played_live:
+                self.played_live = True
+                self.mark(f"checked far enough: playing ({lw.stage}; {'; '.join(lw.log[-3:])})")
         elif not ok and not st.get("pause"):
             self.remote.send("set", "pause", "yes")
             self._live_hold = True
@@ -6088,11 +6117,13 @@ class App(tk.Tk):
                     self.q.put(("call", different))
                     return
             before = {}
+            w.mark("looking for a past cleaning")
             for x in paths:
                 try:
                     st = cvplay.cleaned_before(x, APP_DATA / "views")
                 except OSError:         # gone, or its drive unplugged: said when it plays
                     st = None
+                w.mark(f"looked: cleaned before {bool(st)}")
                 if st:
                     before[x] = st
                 elif live and Path(x).suffix.lower() in cvplay.VIDEO_TYPES:
@@ -6100,6 +6131,7 @@ class App(tk.Tk):
                         info = engine.probe(x)
                     except Exception:   # no sound, copy-protected, not a video: as it is
                         info = None
+                    w.mark(f"read what's in the video: {bool(info)}")
                     if info:
                         as_is[x] = cvplay.live_entry(x, info)
                         w.live_info[x] = info
@@ -6114,6 +6146,7 @@ class App(tk.Tk):
                 pass
             try:
                 exe = cvplay.player() or cvplay.get_player()
+                w.mark("found the player")
             except Exception as ex:
                 tb = traceback.format_exc()
                 self.q.put(("call", lambda ex=ex: failed(ex, tb)))

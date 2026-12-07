@@ -467,6 +467,12 @@ class InTheWindow(unittest.TestCase):
             self.assertEqual(w.time_lbl.cget("text"), "Checking the language ahead… (listening)")
         w.finish()
         self.assertTrue(lw.stopped, "listening stops with the player")
+        # each step of opening is kept for the owner to send (1.0.97)
+        steps = ui.Watching.OPENING_LOG.read_text(encoding="utf8")
+        for step in ("player window up", "looking for a past cleaning", "read what's in the video",
+                     "found the player", "starting the player", "player started",
+                     "the player has the video loaded: True", "checked far enough: playing"):
+            self.assertIn(step, steps)
 
     def test_held_too_long_is_noted_once(self):
         """1.0.95: on the owner's laptop a video waited for good; what it was doing is noted

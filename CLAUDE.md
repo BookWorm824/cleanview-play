@@ -117,6 +117,14 @@ touch", then "keeping clean view as a save program only add a play now feature f
   choosing). One piece heard at a time (`_decoding`). Her laptop not measured.
   `test_play_live.RealPlayer` fails now and then on 1.0.95 too (the hidden player's first
   tenth of a second silent): flaky, not this change.
+  Her screen recording on 1.0.96 (Criminal Minds 1-6, 28 s): about 20 s "Opening…" in both
+  labels (the window not yet talking to the player, or `go` not done), then the listening was
+  ready at once, it played, and it stopped again ~5 s for the next piece (8 s was too short).
+  1.0.97: `FIRST_CHUNK` 16 s and the first start waits for `START_LEAD` (8 s) checked; each
+  step of opening a video is written with its time to `APP_DATA\play\opening.txt`
+  (`Watching.mark`: window up, past cleaning looked for, video read, player found, started,
+  talking to it, video loaded, where it is, checked far enough) for her to send. Sharpening
+  isn't the cause (off since 1.0.95); the listening doesn't hold Python's lock (checked).
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
