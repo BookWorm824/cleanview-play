@@ -858,6 +858,7 @@ class Watching(tk.Frame):
             self.OPENING_LOG.parent.mkdir(parents=True, exist_ok=True)
             self.OPENING_LOG.write_text(
                 f"CleanView {_app_version()}, {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+                f"{cvplay.warm_said()}\n"
                 + "\n".join(self.times) + "\n", encoding="utf8")
         except Exception:
             pass
@@ -1248,6 +1249,9 @@ class App(tk.Tk):
         threading.Thread(target=open_with.register, daemon=True, name="open with").start()
         # a year-old scan's leftovers cleared, its log kept (1.0.12), once a day at most
         self._tidy_id = self.after(30000, self._tidy_leftovers)
+        # ffprobe, ffmpeg and the player started once, hidden, so the first video opens
+        # quickly (1.0.98: on the owner's laptop each one's first start took 12.5 s)
+        self._warm_id = self.after(1500, self._warm_programs)
         # videos cleaned before 1.0.11 go on the Cleaned before list too (those it can read now)
         threading.Thread(target=lambda: cvplay.index_views(APP_DATA / "views"), daemon=True,
                          name="list cleaned").start()
@@ -3871,7 +3875,7 @@ class App(tk.Tk):
     def destroy(self):
         self._gone = True            # stops the watcher, and the crash log is closed
         for name in ("_offer_id", "_beat_id", "_poll_id", "_play_beat_id", "_open_these_id",
-                     "_tidy_id"):
+                     "_tidy_id", "_warm_id"):
             try:
                 self.after_cancel(getattr(self, name))
             except Exception:
@@ -5976,6 +5980,12 @@ class App(tk.Tk):
                     stuck = None
         threading.Thread(target=watch, daemon=True, name="play freeze watcher").start()
 
+    def _warm_programs(self):
+        try:
+            cvplay.warm_programs()
+        except Exception:
+            pass
+
     # ---------- just watching (1.0.9) ----------
     def watch_files(self, paths=None, clean=None, find=None, expect=None):
         """Play videos as they are, no checking first: chosen here, or sent from File
@@ -5985,6 +5995,7 @@ class App(tk.Tk):
         if find is not None:
             paths = [find.get("path") or ""]
         if paths is None:
+            self._warm_programs()       # again if it's been a while (1.0.98)
             try:            # the speech model loads while she picks a video (1.0.96)
                 if cvlive.wanted(dict(self._current_opts(), live=self._live_words_on())):
                     cvlive.warm()

@@ -125,6 +125,17 @@ touch", then "keeping clean view as a save program only add a play now feature f
   (`Watching.mark`: window up, past cleaning looked for, video read, player found, started,
   talking to it, video loaded, where it is, checked far enough) for her to send. Sharpening
   isn't the cause (off since 1.0.95); the listening doesn't hold Python's lock (checked).
+  Her opening.txt (1.0.97, the first video after opening CleanView): the past-cleaning look
+  0.1 s, reading the video (ffprobe) 12.5 s, starting the player (`cvplay.play`'s Popen of mpv)
+  12.5 s, at the same time the listening's first sound (ffmpeg) 12.5 s, then 3 s to play. Each
+  is the first start of a big program (ffmpeg/ffprobe 169 MB, mpv); later videos ~4 s. Windows
+  looks a program over the first time it runs (here a never-run copy of ffprobe: 0.96 s, then
+  0.05 s); loading or using the speech model doesn't hold up other threads (checked: 0.01 s).
+  1.0.98: `cvplay.warm_programs` starts ffprobe, ffmpeg and mpv once each, hidden, all at once
+  (`-version`, mpv `--no-config --version`), 1.5 s after the window opens (`_warm_id`), and
+  again before the "Just want to watch?" picker if `WARM_AGAIN` (10 min) has passed;
+  `warm_said` puts how long each took in opening.txt's second line. Not measured on her laptop
+  yet. `test_warm_programs.py`.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on

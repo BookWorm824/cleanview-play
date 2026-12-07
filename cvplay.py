@@ -609,6 +609,60 @@ def _player_url():
     return PLAYER_FALLBACK
 
 
+# ---------- the helper programs started once, quietly, as CleanView opens (1.0.98) ----------
+# On the owner's laptop the first video after opening CleanView took about 30 s, then about 4 s
+# each (opening.txt, 1.0.97): reading the video (ffprobe) 12.5 s, starting the player (mpv)
+# 12.5 s and the listening's first sound (ffmpeg) 12.5 s. Windows looks a big program over the
+# first time it runs (here a never-run copy of ffprobe took 0.96 s, then 0.05 s). Starting each
+# once in the background as the window opens, all three at once, gets that done before a
+# video is chosen. Nothing is shown: each only says its version and stops.
+WARM_AGAIN = 600.0          # started again before a video is chosen, if this long since
+_warm = {"lock": threading.Lock(), "when": None, "took": {}}
+
+
+def warm_programs():
+    """Start ffprobe, ffmpeg and the player once each, hidden, so their first start's wait is
+    over before a video is opened (each in its own thread; returns at once)."""
+    with _warm["lock"]:
+        if _warm["when"] is not None and time.monotonic() - _warm["when"] < WARM_AGAIN:
+            return
+        _warm["when"] = time.monotonic()
+    progs = []
+    for name in ("ffprobe", "ffmpeg"):
+        try:
+            progs.append((name, [engine.cl._tool(name), "-version"]))
+        except Exception:       # not installed: said when it's needed
+            pass
+    exe = player()
+    if exe is not None:
+        progs.append(("player", [str(exe), "--no-config", "--version"]))
+
+    def one(name, cmd):
+        began = time.monotonic()
+        _warm["took"][name] = None
+        try:
+            subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=180,
+                           creationflags=0x08000000 if os.name == "nt" else 0)
+            _warm["took"][name] = round(time.monotonic() - began, 1)
+        except Exception as ex:
+            _warm["took"][name] = f"failed ({type(ex).__name__})"
+    for name, cmd in progs:
+        threading.Thread(target=one, args=(name, cmd), daemon=True,
+                         name=f"warm {name}").start()
+
+
+def warm_said():
+    """How the early starts went, for opening.txt."""
+    if _warm["when"] is None:
+        return "programs not started early"
+    parts = []
+    for name, took in list(_warm["took"].items()):
+        parts.append(f"{name} still starting" if took is None else
+                     f"{name} {took} s" if isinstance(took, float) else f"{name} {took}")
+    return "programs started early: " + (", ".join(parts) or "none found")
+
+
 def get_player(progress=None):
     """Download mpv once (about 35 MB) into bin\\mpv. Unpacked with Windows' own tar.exe,
     which reads .7z files. Returns mpv.exe's path."""
