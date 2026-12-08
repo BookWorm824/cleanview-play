@@ -1082,6 +1082,52 @@ def _shortcut_jobs():
     new_icon_on_shortcuts()
 
 
+# ---------- each step of opening CleanView, with its time (Play 1.0.100) ----------
+# On the owner's laptop CleanView sometimes took about a minute to open, the box up at once
+# with only its green bar moving. open_times.txt says where the time goes: the clock, the
+# step, and how long the process doing it has been running (from when Windows started it).
+OPEN_TIMES = APP_DATA / "open_times.txt"
+
+
+def _process_age():
+    """Seconds since Windows started this process (0.0 if it can't tell)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        made, a, b, c, now = (wintypes.FILETIME() for _ in range(5))
+        if not k.GetProcessTimes(k.GetCurrentProcess(), ctypes.byref(made), ctypes.byref(a),
+                                 ctypes.byref(b), ctypes.byref(c)):
+            return 0.0
+        k.GetSystemTimeAsFileTime(ctypes.byref(now))
+
+        def ticks(f):
+            return (f.dwHighDateTime << 32) | f.dwLowDateTime
+        return max(0.0, (ticks(now) - ticks(made)) / 1e7)
+    except Exception:
+        return 0.0
+
+
+def note_time(what, fresh=False):
+    """One step of opening, written to open_times.txt (fresh: a new opening, from the top)."""
+    try:
+        import time
+        now = time.time()
+        line = (f"{time.strftime('%H:%M:%S', time.localtime(now))}.{int(now * 10) % 10}  "
+                f"{what}  (this part running {_process_age():.1f} s)\n")
+        APP_DATA.mkdir(parents=True, exist_ok=True)
+        if fresh:
+            OPEN_TIMES.write_text(f"{SHOWN} opening, {time.strftime('%Y-%m-%d')}\n" + line,
+                                  encoding="utf8")
+        else:
+            with open(OPEN_TIMES, "a", encoding="utf8") as f:
+                f.write(line)
+    except Exception:
+        pass
+
+
 def run_app():
     """The part that is CleanView: one at a time, look for an update, then open the window."""
     restart = _restarting()
@@ -1093,6 +1139,8 @@ def run_app():
         PID_FILE.write_text(str(os.getpid()), encoding="utf8")
     except OSError:
         pass
+    note_time("the program part is running" + (" (after an update)" if restart else ""),
+              fresh=restart)
     note = new = None
     try:
         new = update()
@@ -1103,6 +1151,7 @@ def run_app():
             (HERE / "update_error.txt").write_text(str(ex), encoding="utf8")
         except Exception:
             pass
+    note_time(f"looked for an update: {new or 'none'}")
     if note:
         os.environ["CLEANVIEW_UPDATED"] = note
     if new and LAUNCHER_CHANGED:
@@ -1115,6 +1164,7 @@ def run_app():
     import threading
     threading.Thread(target=_shortcut_jobs, daemon=True).start()
     sys.argv = [str(HERE / "CleanView.pyw")]
+    note_time("loading CleanView's code")
     runpy.run_path(str(HERE / "CleanView.pyw"), run_name="__main__")
 
 
@@ -1133,6 +1183,7 @@ def clicked():
                 except Exception:
                     pass
         return True
+    note_time("clicked: the opening part is running", fresh=True)
     try:
         OPENING_NOTE.unlink(missing_ok=True)
     except OSError:
@@ -1140,7 +1191,10 @@ def clicked():
     started = []
 
     def begin():
+        note_time("the box is up: starting the program part")
         started.append(start_app())
+        note_time("the program part was started" if started[0] is not None
+                  else "the program part couldn't be started")
         return started[0]
     try:
         splash(None, begin=begin)     # the box first, then CleanView (the owner, 2026-12-05)

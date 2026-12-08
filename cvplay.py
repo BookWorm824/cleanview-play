@@ -714,6 +714,33 @@ def write_playlist(paths, folder):
     return f
 
 
+def note_open_time(what):
+    """A step of opening CleanView in open_times.txt, as the launcher writes them (1.0.100)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        made, a, b, c, now = (wintypes.FILETIME() for _ in range(5))
+        age = 0.0
+        if k.GetProcessTimes(k.GetCurrentProcess(), ctypes.byref(made), ctypes.byref(a),
+                             ctypes.byref(b), ctypes.byref(c)):
+            k.GetSystemTimeAsFileTime(ctypes.byref(now))
+            age = ((now.dwHighDateTime << 32 | now.dwLowDateTime)
+                   - (made.dwHighDateTime << 32 | made.dwLowDateTime)) / 1e7
+    except Exception:
+        age = 0.0
+    try:
+        t = time.time()
+        APP_DATA.mkdir(parents=True, exist_ok=True)
+        with open(APP_DATA / "open_times.txt", "a", encoding="utf8") as f:
+            f.write(f"{time.strftime('%H:%M:%S', time.localtime(t))}.{int(t * 10) % 10}  "
+                    f"{what}  (this part running {max(0.0, age):.1f} s)\n")
+    except Exception:
+        pass
+
+
 def get_player(progress=None):
     """Download mpv once (about 35 MB) into bin\\mpv. Unpacked with Windows' own tar.exe,
     which reads .7z files. Returns mpv.exe's path."""

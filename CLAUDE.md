@@ -151,6 +151,13 @@ touch", then "keeping clean view as a save program only add a play now feature f
   `-version`, never opening it) runs beside the probe and writes "a program named with the
   video: N s" to opening.txt, to show whether the name alone is what's slow.
   `test_name_off_command_line.py` (real ffprobe and mpv, hidden, an odd name).
+  Opening CleanView itself (2026-12-08; the owner: it "took over a minute to open", the box
+  only at the end the first time after an update, then on another open "the little box had
+  the green bar going with nothing else"; quick on a second try). 1.0.100 writes each step
+  to `APP_DATA\open_times.txt` with the clock and how long that process has run
+  (`launcher.note_time`, `_process_age` from GetProcessTimes; `cvplay.note_open_time` from the
+  window): clicked, box up, program part started, running, update looked for, CleanView's
+  code loading, window built, window up. The launcher change is small, for merges.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on

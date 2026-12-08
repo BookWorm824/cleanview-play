@@ -1252,6 +1252,8 @@ class App(tk.Tk):
         # ffprobe, ffmpeg and the player started once, hidden, so the first video opens
         # quickly (1.0.98: on the owner's laptop each one's first start took 12.5 s)
         self._warm_id = self.after(1500, self._warm_programs)
+        cvplay.note_open_time("CleanView's code loaded: the window is built")     # (1.0.100)
+        self._up_id = self.after(1, lambda: cvplay.note_open_time("the window is up"))
         # videos cleaned before 1.0.11 go on the Cleaned before list too (those it can read now)
         threading.Thread(target=lambda: cvplay.index_views(APP_DATA / "views"), daemon=True,
                          name="list cleaned").start()
@@ -3875,7 +3877,7 @@ class App(tk.Tk):
     def destroy(self):
         self._gone = True            # stops the watcher, and the crash log is closed
         for name in ("_offer_id", "_beat_id", "_poll_id", "_play_beat_id", "_open_these_id",
-                     "_tidy_id", "_warm_id"):
+                     "_tidy_id", "_warm_id", "_up_id"):
             try:
                 self.after_cancel(getattr(self, name))
             except Exception:
