@@ -320,6 +320,47 @@ def reuse_ask(n, of):
             f"are kept.\n\nPress No to scan again from the start.")
 
 
+# What's ticked now that wasn't when the videos were scanned before, by name, for the question
+# that offers to look for just that (1.18.182; the owner: "forgot the loud music and I want to
+# run just that, but I don't want to reset all the filters").
+ADD_NAMES = {"loudmusic": "Loud music", "sexref": "Sexual references", "sex": "Sex scenes",
+             "nudity": "Nudity", "implied": "Implied nudity", "immodest": "Immodest clothing",
+             "gestures": "Rude gestures", "casual": "Sleeping around",
+             "oppsex": "Unmarried couples", "samesex": "Same-sex relationships",
+             "flirt": "Flirting", "violence": "Violence", "graphic": "Graphic violence",
+             "gore": "Gore", "disturbing": "Disturbing", "medical": "Medical scenes",
+             "forensic": "Coroner and doctor talk", "bullying": "Bullying",
+             "disrespect": "Disrespect", "crude": "Crude humor", "smoking": "Smoking",
+             "drinking": "Drinking", "drugs": "Drug use shown", "drugtalk": "Drug talk",
+             "religion": "Religious content", "holidays": "Holidays",
+             "birthday": "Birthday candles", "darkmagic": "Dark magic", "magic": "Magic",
+             "vampires": "Vampires and werewolves", "kiss_os": "Man & woman kissing",
+             "kiss_ss": "Same-sex kissing", "swearing": "Swearing", "slurs": "Slurs",
+             "mild": "Mild words", "deity": "God's name", "minced": "Soft substitutes",
+             "rude": "Rude words", "samesexwords": "Same-sex words"}
+
+
+def added_names(added):
+    """"Loud music and Slurs": what's ticked since, as the start page names it."""
+    keys = list(added.get("opts") or []) + list(added.get("groups") or [])
+    if "holidays" in keys:              # the one box stands for each holiday
+        keys = [k for k in keys if k not in engine.HOLIDAYS]
+    names = list(dict.fromkeys(ADD_NAMES.get(k, k) for k in keys))
+    if added.get("words"):
+        names.append("your own words")
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def add_ask(n, of, names):
+    """The question when videos were scanned before with less ticked (1.18.182)."""
+    which = ("This video was" if of == 1 else
+             f"All {of} of these videos were" if n == of else f"{n} of these {of} videos were")
+    return (f"{which} scanned before without {names}.\n\nLook for just that and add it to "
+            f"{'that scan' if n == 1 else 'those scans'}? Everything found before, and your "
+            f"ticks, stay as they were, and it's much quicker than a whole scan.\n\n"
+            f"Press No to scan again from the start.")
+
+
 def dropped_videos(paths):
     """The videos among what was dropped: video files, and the videos in dropped folders and
     their folders (not the "Clean" folder's copies, nor a "(Clean)" copy beside them; one
@@ -3250,11 +3291,34 @@ class App(tk.Tk):
                 for k, st in saved.items():
                     self.jobs[k]["reuse"] = st
             self.config(cursor="watch")
+        # scanned before with less ticked: look for just what's been ticked since and add it
+        # (1.18.182; the owner: "forgot the loud music and I want to run just that, but I don't
+        # want to reset all the filters")
+        more = {}
+        for k, j in enumerate(self.jobs):
+            if k in saved:
+                continue
+            got = engine.scan_to_add(j["work"], j["video"], self.scan_opts, self.groups)
+            if got is not None:
+                more[k] = got[1]
+        if more:
+            names = sorted({added_names(a) for a in more.values()}, key=len)
+            chime()
+            self.config(cursor="")
+            if messagebox.askyesno("CleanView",
+                                   add_ask(len(more), len(self.jobs),
+                                           names[0] if len(names) == 1 else
+                                           "some of what's ticked now"),
+                                   parent=self):
+                for k, a in more.items():
+                    self.jobs[k]["add"] = a
+            self.config(cursor="watch")
         # no internet: subtitles can't be looked for online, so say so and ask (the owner,
         # 2026-11-13: "could it pop up a small window saying no internet, cant look up
         # subtitles. want to clean without them?", "with a yes no button"); a scan used
         # again looks nothing up, so then it isn't asked (1.18.128)
-        if any("reuse" not in j for j in self.jobs) and not engine.online():
+        if any("reuse" not in j and "add" not in j for j in self.jobs) and \
+                not engine.online():
             chime()
             self.config(cursor="")
             if not messagebox.askyesno("CleanView", NO_INTERNET_ASK, parent=self):
@@ -3689,6 +3753,7 @@ class App(tk.Tk):
                         procs[k] = workers.start(
                             k, {"video": j["video"], "work": str(j["work"]),
                                 "groups": self.groups, "opts": self.scan_opts,
+                                "add": j.get("add"),         # just what's ticked since
                                 "threads": VQ.threads_each(min(at_once, n))})
                         engine.PAUSE.track(procs[k])     # frozen while paused
                     except Exception as ex:

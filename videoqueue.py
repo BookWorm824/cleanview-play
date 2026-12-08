@@ -314,9 +314,14 @@ def main(spec_path):
         lock = lock_video(work, stop, say)
         # (CLEANVIEW_ENGINE: the tests use a stand-in engine)
         engine = importlib.import_module(os.environ.get("CLEANVIEW_ENGINE") or "cleanview")
-        engine.analyze(spec["video"], str(work), groups=spec["groups"], opts=spec["opts"],
-                       progress=say, log=lambda m: None, cancel=stop.is_set,
-                       threads=spec.get("threads"))
+        if spec.get("add"):            # only what's ticked since its earlier scan (1.18.182)
+            engine.add_filters(spec["video"], str(work), spec["groups"], spec["opts"],
+                               spec["add"], progress=say, log=lambda m: None,
+                               cancel=stop.is_set, threads=spec.get("threads"))
+        else:
+            engine.analyze(spec["video"], str(work), groups=spec["groups"], opts=spec["opts"],
+                           progress=say, log=lambda m: None, cancel=stop.is_set,
+                           threads=spec.get("threads"))
         lock.close()
         send(done=True)
     except KeyboardInterrupt:

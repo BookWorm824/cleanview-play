@@ -2136,6 +2136,29 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   the-rookie S1E1 (a new show entry): her own cut, from 5.5 s after "Hey, hey Everybody put your
   glasses up..." to 1 s before "Tell me again why we can't go out for breakfast?", Sex scene, for
   sex/implied/immodest. `test_rookie_underwear.py`.
+- Filters ticked after a scan are added to it (1.18.182, 2026-12-08; the owner: "there needs
+  to be a way I can rerun episodes with filters I forgot - example this mornning I ran some
+  episodes but forgot the loud music and I want to run just that, but I don't want to reset all
+  the filters"). Start cleaning, after the same-choices question (`saved_scan`), asks for videos
+  whose kept scan differs only in having less ticked (`engine.scan_to_add`: filters ticked since,
+  kissing from keep to a cut, word groups, her own words; anything unticked, another age, AI,
+  language or a changed setting is a new scan as before): `add_ask` "...scanned before without
+  Loud music. Look for just that and add it...?" (`added_names`, `ADD_NAMES`). Yes puts
+  `job["add"]` in the job and the worker (`videoqueue.main`) runs `engine.add_filters`: it keeps
+  the scan as `before_adding.json`, runs `analyze` with only what's added ticked
+  (`adding_opts`; the speech, sound and picture scans kept in the work folder are used again),
+  and `merge_added` adds its finds to the earlier scan: her ticks and its finds unchanged, a line
+  found again gets the new filter in its types, new scenes numbered after the others and their
+  stills made again (the short look wrote over the first scenes' stills), loud music and screen
+  words added, the short look's notes about the whole scan left out (`WHOLE_SCAN_NOTES`), and a
+  note "Added to the earlier scan, with your ticks from before kept: 28 stretches of loud
+  music."; then `add_new_lessons`. Its options become the earlier ones plus what was added, so
+  the next time it counts as made with those choices. If anything fails the earlier scan is put
+  back. Only loud music added asks no final review (`NO_REVIEW`, `no_final_review`), and nothing
+  only added asks about the internet. On her Rookie S1E2 (Claude, this morning): 0.7 s, no
+  Claude call, 28 stretches of loud music, every tick kept; all 30 Rookie episodes she scanned
+  today are offered it (their sound scans have the loudness). Not seen on her screen.
+  `test_add_filters.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

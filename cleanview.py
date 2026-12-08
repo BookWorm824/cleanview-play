@@ -4087,16 +4087,14 @@ def _picked_language(o):
     return o.get("language_switched") or o.get("language") or "en"
 
 
-def saved_scan(work, video, opts, groups):
-    """The scan kept for this video (work/analysis.json) when it was made with the same
-    choices (every filter, the age, the AI, the language, the word groups and her own words),
-    else None."""
+def _kept_scan(work, video):
+    """The scan kept in work/analysis.json when it's a whole scan of this video, else None."""
     try:
         st = json.loads((Path(work) / "analysis.json").read_text())
     except Exception:
         return None
-    old = st.get("opts")
-    if not isinstance(old, dict) or not st.get("dialogue") or "lines" not in st:
+    if not isinstance(st, dict) or not isinstance(st.get("opts"), dict) or \
+            not st.get("dialogue") or "lines" not in st:
         return None
     try:
         if os.path.normcase(os.path.abspath(st.get("path", ""))) != \
@@ -4104,6 +4102,17 @@ def saved_scan(work, video, opts, groups):
             return None
     except Exception:
         return None
+    return st
+
+
+def saved_scan(work, video, opts, groups):
+    """The scan kept for this video (work/analysis.json) when it was made with the same
+    choices (every filter, the age, the AI, the language, the word groups and her own words),
+    else None."""
+    st = _kept_scan(work, video)
+    if st is None:
+        return None
+    old = st["opts"]
     if sorted(st.get("groups") or []) != sorted(groups or []):
         return None
     if (groups or my_words(opts)) and "blurs" not in st:
@@ -4236,6 +4245,217 @@ def add_new_lessons(st, reused=False):
         notes.append(LESSONS_ADDED + ": " + " and ".join(what) + ".")
     st["notes"] = notes
     return n_lines, n_scenes
+
+
+# Filters ticked after a scan, added to it (1.18.182; the owner, 2026-12-08: "there needs to be
+# a way I can rerun episodes with filters I forgot - example this morning I ran some episodes but
+# forgot the loud music and I want to run just that, but I don't want to reset all the
+# filters"). When the only difference from a video's kept scan is that more is ticked now
+# (filters, kissing from keep to cut, word groups, her own words), Start cleaning offers to look
+# for just those: `analyze` runs with only them ticked (the speech, sound and picture scans kept
+# in the work folder are used again), and what it finds is added to the earlier scan
+# (`merge_added`), whose finds and her ticks stay as they were.
+NOT_FILTERS = {"ai", "autosubs", "look", "offline"}
+FILTERS_ADDED = "Added to the earlier scan"
+# nothing for Claude/ChatGPT/Gemini's final review to judge when only these are added
+NO_REVIEW = {"loudmusic"}
+# the short look's notes about the whole scan, not what it added (the earlier scan's stay)
+WHOLE_SCAN_NOTES = ("Took ", "Checked with", "Nothing picture-related", "The AI reviewed",
+                    "Dialogue was checked with", "Voices", "No subtitles", "Subtitles were",
+                    "The subtitles leave", "Auto took", "Cleaned as a", "You picked",
+                    "This sounds like", "The picture AI isn't installed", "No AI read",
+                    "The AI helper wasn't running", "The AI helper took a closer look",
+                    "The AI helper used", SCAN_REUSED, LESSONS_ADDED)
+
+
+def _bool_filter(k):
+    return (isinstance(DEFAULTS.get(k), bool) or k == "medical") and k not in NOT_FILTERS
+
+
+def scan_to_add(work, video, opts, groups):
+    """(the scan kept for this video, what's ticked now that wasn't then: {"opts": [filter
+    keys], "groups": [word groups], "words": [her own words, as typed]}) when the only
+    difference from that scan is that more is ticked now; else None (the same choices are
+    `saved_scan`'s, anything else is a new scan)."""
+    st = _kept_scan(work, video)
+    if st is None:
+        return None
+    if (groups or my_words(opts)) and "blurs" not in st:
+        return None                     # made before words on screen were read (1.18.165)
+    raw_old = st["opts"]
+    newer = {k for k in LIST_ONLY_KINDS if k not in raw_old}
+    new, old = full_opts(opts), full_opts(raw_old)
+    if _picked_language(new) != _picked_language(old):
+        return None
+    added = []
+    for k in sorted(set(DEFAULTS) | {"profile"}):
+        if k in SCAN_SAME_SKIP or k in newer or k == "mywords":
+            continue
+        a, b = new.get(k), old.get(k)
+        if k.startswith("religion_"):           # its parts: only with the box itself
+            if old.get("religion") and new.get("religion") and a != b:
+                return None
+            continue
+        if _bool_filter(k):
+            if b and not a:
+                return None                     # unticked: not just adding
+            if a and not b:
+                added.append(k)
+            continue
+        if k in ("kiss_os", "kiss_ss") and b == "off" and a != "off":
+            added.append(k)
+            continue
+        if a != b:
+            return None
+    had = my_words(raw_old)
+    now = my_words(opts)
+    if any(w not in now for w in had):
+        return None
+    words = [line for line in (opts or {}).get("mywords") or ()
+             if my_words({"mywords": [line]}) and my_words({"mywords": [line]})[0] not in had]
+    old_groups = set(st.get("groups") or [])
+    if old_groups - set(groups or []):
+        return None
+    more_groups = [g for g in groups or [] if g not in old_groups]
+    if not (added or words or more_groups):
+        return None
+    return st, {"opts": added, "groups": more_groups, "words": words}
+
+
+def adding_opts(opts, added):
+    """The options for looking for only what's added: everything else unticked."""
+    o = full_opts(opts)
+    for k in list(o):
+        if k.startswith("religion_"):
+            continue                    # only count with "religion" itself
+        if _bool_filter(k) and k not in added["opts"]:
+            o[k] = False
+    for k in ("kiss_os", "kiss_ss"):
+        if k not in added["opts"]:
+            o[k] = "off"
+    o["mywords"] = list(added.get("words") or [])
+    if set(added["opts"]) <= NO_REVIEW and not added["groups"] and not added.get("words"):
+        o["no_final_review"] = True
+    return o
+
+
+def merge_added(old, new, opts, groups, added):
+    """The earlier scan with what the look for the added filters found (new) added to it. Its
+    own finds and her ticks on them aren't touched; a line found again for an added filter
+    gets that filter too. Returns (the scan, the scenes whose stills need making)."""
+    st = dict(old)
+    full = full_opts(opts)
+    o = dict(old.get("opts") or {})
+    for k in added["opts"]:
+        o[k] = full[k]
+        if k == "religion":
+            o.update({"religion_" + p: full["religion_" + p] for p in RELIGION_PARTS})
+    if added.get("words"):
+        o["mywords"] = list(o.get("mywords") or []) + list(added["words"])
+    st["opts"] = o
+    st["groups"] = list(old.get("groups") or []) + [g for g in added["groups"]
+                                                     if g not in (old.get("groups") or [])]
+    counts = {}
+
+    def note(what, n):
+        if n:
+            counts[what] = counts.get(what, 0) + n
+
+    # words
+    mutes = list(old.get("mutes") or [])
+    have = {(round(m["s"], 2), round(m["e"], 2), m.get("raw") or m.get("word")) for m in mutes}
+    n = 0
+    for m in new.get("mutes") or []:
+        key = (round(m["s"], 2), round(m["e"], 2), m.get("raw") or m.get("word"))
+        if key not in have:
+            have.add(key)
+            mutes.append(m)
+            n += 1
+    note("word", n)
+    st["mutes"] = sorted(mutes, key=lambda m: m["s"])
+    # lines
+    lines = [dict(l) for l in old.get("lines") or []]
+    by_idx = {l["idx"]: l for l in lines if l.get("idx") is not None}
+    by_text = {(round(l["s"], 2), l.get("plain") or l.get("text")): l for l in lines}
+    top = max((l.get("id", 0) for l in lines), default=0)
+    n = 0
+    for l in new.get("lines") or []:
+        there = by_idx.get(l.get("idx")) if l.get("idx") is not None else None
+        there = there or by_text.get((round(l["s"], 2), l.get("plain") or l.get("text")))
+        if there is not None:           # found before: it's for this filter too
+            there["types"] = sorted(set(there.get("types") or []) | set(l.get("types") or []))
+            continue
+        top += 1
+        lines.append(dict(l, id=top))
+        n += 1
+    note("line", n)
+    st["lines"] = sorted(lines, key=lambda l: l["s"])
+    # scenes: numbered after the earlier ones
+    scenes = [dict(sc) for sc in old.get("scenes") or []]
+    top = max((sc.get("id", 0) for sc in scenes), default=0)
+    took = {sc.get("id") for sc in new.get("scenes") or []}
+    stills = [sc for sc in scenes if sc.get("id") in took]     # its stills were written over
+    for sc in new.get("scenes") or []:
+        top += 1
+        sc = dict(sc, id=top)
+        sc.pop("thumbs", None)
+        scenes.append(sc)
+        stills.append(sc)
+    note("scene", len(new.get("scenes") or []))
+    st["scenes"] = sorted(scenes, key=lambda x: x["s"])
+    # loud music and words written on screen
+    for k, what in (("quiet", "stretch of loud music"), ("blurs", "word on screen")):
+        items = [dict(x) for x in old.get(k) or []]
+        here = {(round(x["s"], 2), round(x["e"], 2)) for x in items}
+        n = 0
+        for x in new.get(k) or []:
+            if (round(x["s"], 2), round(x["e"], 2)) in here:
+                continue
+            items.append(dict(x))
+            n += 1
+        items.sort(key=lambda x: x["s"])
+        for i, x in enumerate(items, 1):
+            x["id"] = i
+        st[k] = items
+        note(what, n)
+    # notes: the earlier ones, the look's own (not its time), and what was added
+    notes = [x for x in old.get("notes") or [] if not x.startswith(FILTERS_ADDED)]
+    for x in new.get("notes") or []:
+        if x not in notes and not x.startswith(WHOLE_SCAN_NOTES):
+            notes.append(x)
+    plural = {"stretch of loud music": "stretches of loud music"}
+    said = [f"{n} {plural.get(w, w + 's') if n != 1 else w}" for w, n in counts.items()]
+    notes.append(FILTERS_ADDED + ", with your ticks from before kept: " +
+                 (", ".join(said) if said else "nothing more was found") + ".")
+    st["notes"] = notes
+    scan = dict(old.get("scan") or {})
+    if (new.get("scan") or {}).get("minutes"):
+        scan["added_minutes"] = new["scan"]["minutes"]
+    st["scan"] = scan
+    return st, stills
+
+
+def add_filters(path, workdir, groups, opts, added, progress=None, log=None, cancel=None,
+                threads=None):
+    """Look for only what's ticked now that wasn't at this video's earlier scan (added, from
+    `scan_to_add`), and add it to that scan. Saves and returns workdir/analysis.json. If the
+    look fails or is stopped, the earlier scan is left as it was."""
+    work = Path(workdir)
+    keep = work / "analysis.json"
+    old = json.loads(keep.read_text())
+    (work / "before_adding.json").write_text(json.dumps(old, indent=1))
+    sub = analyze(path, workdir, groups=list(added["groups"]), opts=adding_opts(opts, added),
+                  progress=progress, log=log, cancel=cancel, threads=threads)
+    try:
+        st, stills = merge_added(old, sub, opts, groups, added)
+        add_new_lessons(st)
+        if stills:
+            make_thumbs(path, stills, work)
+        keep.write_text(json.dumps(st, indent=1))
+    except BaseException:
+        keep.write_text(json.dumps(old, indent=1))       # never lose the earlier scan
+        raise
+    return st
 
 
 # A clean copy chosen to clean again (1.18.117; the owner, 2026-11-16: "if a cleaned folder is
@@ -6701,7 +6921,8 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
     if n_wo:
         notes.append(f"Muted just the word in {n_wo} line(s), as you did before.")
     # Claude's final review: everything above, judged together in context
-    if o.get("reader") in CLOUD and (lines or scenes or mutes):
+    if o.get("reader") in CLOUD and (lines or scenes or mutes) and \
+            not o.get("no_final_review"):     # (only loud music added to an earlier scan)
         say(at("end", 0.75), f"{THE_AI} is reviewing everything that was found…")
         try:
             claude_review(st)
