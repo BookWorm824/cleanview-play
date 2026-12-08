@@ -30,6 +30,9 @@ os.environ["CLEANVIEW_INBOX"] = NO_INBOX
 # "Is there internet?" (Start cleaning asks): yes, without trying. A test that wants no
 # internet sets it to "0".
 os.environ["CLEANVIEW_ONLINE"] = "1"
+# "Is another antivirus in charge?" (the launcher asks before using its own .exe): no,
+# without asking Windows. tests/test_own_exe.py asks for real.
+os.environ["CLEANVIEW_ANTIVIRUS"] = ""
 APP_DATA = SANDBOX / "CleanView Play"
 (APP_DATA / "learned").mkdir(parents=True)
 sys.path.insert(0, str(ROOT))

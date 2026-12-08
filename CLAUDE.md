@@ -175,6 +175,12 @@ touch", then "keeping clean view as a save program only add a play now feature f
   (`launcher.note_time`, `_process_age` from GetProcessTimes; `cvplay.note_open_time` from the
   window): clicked, box up, program part started, running, update looked for, CleanView's
   code loading, window built, window up. The launcher change is small, for merges.
+  No own .exe where another antivirus is in charge (1.0.101, 2026-12-08; the owner, in the
+  CleanView Save chat: AVG held the .exe back ~10 s, "skip the exe", "for all programs"):
+  `launcher.other_antivirus()` (hidden PowerShell, SecurityCenter2 names not matching
+  Defender, and [] while Defender's own protection is on; kept 2 days in
+  `%LOCALAPPDATA%\CleanView Play\antivirus.txt`; `CLEANVIEW_ANTIVIRUS` for tests, "" in
+  support.py) and `_own_exe_ok()` in `as_own_exe()` and `start_app()`. Same as Save's.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on

@@ -93,6 +93,86 @@ class OwnExe(unittest.TestCase):
             make.assert_not_called()
 
 
+
+class Ran:
+    def __init__(self, out):
+        self.stdout = out
+
+
+@unittest.skipUnless(os.name == "nt", "Windows only")
+class OtherAntivirus(unittest.TestCase):
+    """Where another antivirus is in charge (the owner, 2026-12-08: AVG held CleanView's .exe
+    back about 10 seconds to check it), CleanView runs under Python's own pythonw.exe."""
+    def setUp(self):
+        self.lm = load_launcher()
+        self.tmp = Path(tempfile.mkdtemp(prefix="cv-av-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cache = self.tmp / "antivirus.txt"
+
+    def asked(self, out):
+        with mock.patch.dict(os.environ), \
+                mock.patch("subprocess.run", return_value=Ran(out)) as run:
+            os.environ.pop("CLEANVIEW_ANTIVIRUS", None)
+            return self.lm.other_antivirus(self.cache), run
+
+    def test_another_one_on(self):
+        names, _ = self.asked("defender=no\nAVG Antivirus\n")
+        self.assertEqual(names, ["AVG Antivirus"])
+        self.assertEqual(self.cache.read_text(encoding="utf8"), "checked\nAVG Antivirus\n")
+
+    def test_windows_own_on_old_trial_listed(self):
+        names, _ = self.asked("defender=yes\nMcAfee VirusScan\n")
+        self.assertEqual(names, [])
+        self.assertEqual(self.cache.read_text(encoding="utf8"), "checked\n")
+
+    def test_kept_two_days(self):
+        self.cache.write_text("checked\nAVG Antivirus\n", encoding="utf8")
+        names, run = self.asked("defender=yes\n")
+        self.assertEqual(names, ["AVG Antivirus"])
+        run.assert_not_called()
+        old = self.cache.stat().st_mtime - 3 * 86400
+        os.utime(self.cache, (old, old))
+        names, run = self.asked("defender=yes\n")
+        self.assertEqual(names, [])
+        run.assert_called_once()
+
+    def test_cant_tell_is_none_and_not_kept(self):
+        names, _ = self.asked("something went wrong\n")
+        self.assertEqual(names, [])
+        self.assertFalse(self.cache.exists())
+        with mock.patch.dict(os.environ), \
+                mock.patch("subprocess.run", side_effect=OSError("no powershell")):
+            os.environ.pop("CLEANVIEW_ANTIVIRUS", None)
+            self.assertEqual(self.lm.other_antivirus(self.cache), [])
+
+    def test_this_pc_for_real(self):
+        """Asks Windows (hidden). This PC has Windows' own protection on."""
+        with mock.patch.dict(os.environ):
+            os.environ.pop("CLEANVIEW_ANTIVIRUS", None)
+            names = self.lm.other_antivirus(self.cache)
+        self.assertIsInstance(names, list)
+        self.assertTrue(self.cache.read_text(encoding="utf8").startswith("checked\n"))
+
+    def test_own_exe_not_made_or_used(self):
+        with mock.patch.dict(os.environ, {"CLEANVIEW_ANTIVIRUS": "AVG Antivirus"}), \
+                mock.patch.object(self.lm, "_smart_app_control_off", return_value=True), \
+                mock.patch.object(self.lm, "make_own_exe") as make, \
+                mock.patch.object(self.lm.sys, "executable", r"C:\venv\Scripts\pythonw.exe"), \
+                mock.patch("subprocess.Popen") as popen:
+            self.assertFalse(self.lm.as_own_exe())
+            self.lm.start_app()
+            make.assert_not_called()
+            self.assertEqual(popen.call_args[0][0][0], r"C:\venv\Scripts\pythonw.exe")
+
+    def test_own_exe_still_used_without_one(self):
+        with mock.patch.dict(os.environ, {"CLEANVIEW_ANTIVIRUS": ""}), \
+                mock.patch.object(self.lm, "_smart_app_control_off", return_value=True), \
+                mock.patch.object(self.lm, "make_own_exe", return_value=None) as make, \
+                mock.patch.object(self.lm.sys, "executable", r"C:\venv\Scripts\pythonw.exe"), \
+                mock.patch("subprocess.Popen"):
+            self.lm.start_app()
+            make.assert_called_once()
+
 @unittest.skipUnless(os.name == "nt", "Windows only")
 class WorkExe(unittest.TestCase):
     def test_picture_scan_runs_as_cleanview_work(self):
