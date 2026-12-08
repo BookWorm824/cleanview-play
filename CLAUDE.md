@@ -45,6 +45,23 @@ touch", then "keeping clean view as a save program only add a play now feature f
 
 ## What's different from CleanView
 
+- **Setup is a window, not the black console** (2026-12-08; the owner in the CleanView Save
+  chat: "is there any way to make the install look more official. right now it opens a dos
+  looking screen ... can we put that in the background and have an install wizard or
+  something?", then "send to all the other clean chats", "do the same"; passed on by that chat).
+  `installer/install.ps1` is CleanView Save's window (its e0dbbf6; see its entry below in
+  CleanView's brief, and its pitfalls: plain ASCII, no two variables differing only in case, no
+  function named Begin) with Play's own parts: `$Shown` "CleanView", the folder `CleanView Play`,
+  ffmpeg and the models copied from CleanView Save (`$CV`, all its models as before) and then
+  CleanListen (tests' `CLEANVIEW_SETUP_NO_CLEANLISTEN` hides both), the shortcut "CleanView.lnk"
+  unless CleanView's own is still there ("CleanView Play.lnk" then), and words about playing,
+  not saving. `Install CleanView Play.bat` starts it hidden through conhost.exe. No version
+  bump: the installer reaches people only in a new setup zip. Tried on a hidden desktop
+  (`tools/hidden_desktop.py`, with the test settings): stopped at step 2 (Didn't finish), and a
+  whole install into a test folder given a copy of CleanView Save's venv (so pip found
+  everything there; ffmpeg and five models copied, two shortcuts). Nothing showed on her
+  screen; not seen on her screen.
+
 - `cvplay.py`: `play_list(st, cuts, lines, words, quiet)` works out the same mutes, cuts,
   long-mute cuts and quieter music as `render()`, as mpv filters: `af` (render's own
   `_mute_filters` and `_quieter`, with the cuts silent too), `vf` (black over each cut) and

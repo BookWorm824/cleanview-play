@@ -1,6 +1,7 @@
 CleanView setup
 
 1. Right-click the zip and choose "Extract All", then open the extracted folder.
-2. Double-click "Install CleanView Play.bat".
+2. Double-click "Install CleanView Play.bat". The CleanView setup window opens.
 3. If Windows shows a blue "Windows protected your PC" box, click "More info",
    then "Run anyway".
+4. Click Install. It takes 5 to 15 minutes; when it's done, click Finish.
