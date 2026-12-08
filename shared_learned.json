@@ -1892,6 +1892,38 @@
    "ok_words": [],
    "muted_for": {},
    "notes": []
+  },
+  "the-rookie": {
+   "muted": [],
+   "kept": [],
+   "ok_words": [],
+   "muted_for": {},
+   "scenes": [
+    {
+     "title": "The Rookie",
+     "episode": [
+      1,
+      1
+     ],
+     "after": "Oh, let the Jameson sink in",
+     "start_at": [
+      "Hey, hey Everybody put your glasses up, and I'll drink to that",
+      5.5
+     ],
+     "end_at": [
+      "Tell me again why we can't go out for breakfast?",
+      -1.0
+     ],
+     "kind": "Sex scene",
+     "for": [
+      "sex",
+      "implied",
+      "immodest"
+     ],
+     "why": "S1E1: in her underwear the morning after, just before the couple's morning-after talk"
+    }
+   ],
+   "notes": []
   }
  },
  "general": {

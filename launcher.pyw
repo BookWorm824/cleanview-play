@@ -120,6 +120,7 @@ def _own_exe_ok():
     """Whether CleanView's own .exe may be made and used here."""
     return _smart_app_control_off() and not other_antivirus()
 
+
 def _unsign(path):
     """Drop the signature (now wrong) from the end of an .exe."""
     import struct

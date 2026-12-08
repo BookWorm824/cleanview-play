@@ -2072,6 +2072,70 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   tools/opening_box_check.py launcher.pyw out.txt` (a desktop that's never shown; 12 checks:
   keeps moving while slow, stays in front, counts files, starts once). Play's launcher takes
   the same change. Not seen on her screen.
+- Setup is a window, not the black console (2026-12-08; the owner: "is there any way to make the
+  install look more official. right now it opens a dos looking screen which works fine but
+  lookks dated. can we put that in the background and have an install wizard or something?",
+  then "Yes, commit and zip"). No version: the launcher doesn't update the installer; it
+  reaches people through a new setup zip. `installer/install.ps1` shows a Windows Forms window
+  (part of Windows PowerShell 5.1, nothing to download, no unsigned .exe for Smart App Control
+  to block): Welcome (what it does, 5-15 minutes, a desktop icon tick box, "already on this
+  computer" when it is), Setting up (the six steps ticked off, a bar weighted by step, a line
+  saying what's happening: "Downloading... 312 of 460 MB", pip's "Getting the pieces it needs
+  (12 so far)"), Ready ("Open CleanView Save now" ticked, Finish) and Didn't finish (a plain
+  message, Try again, "Show what happened" opens setup_log.txt). The work runs in a runspace of
+  its own (`$Work`, STA for the shortcuts' COM) and talks to the window only through a
+  synchronized hashtable `$S`; every program it starts goes through `Run` (Start-Process into
+  setup's hidden console, its output to `<root>\setup_log.txt`, so no window and no stderr
+  trouble), and Cancel (asked first) stops the running program and what it started
+  (`Stop-Tree`). Running it again skips what's there, so nothing downloads twice. The .bat
+  starts it through conhost.exe (Windows Terminal ignores -WindowStyle Hidden) and says plainly
+  when the zip wasn't extracted. If the window can't open it says the same in the console (also
+  `-Text`), and notes why in the log. Keep install.ps1 plain ASCII (PowerShell 5.1 reads it as
+  ANSI; other characters are made with [char]), and never give two variables names that differ
+  only in case (PowerShell treats `$SIDE` and `$side` as one: the colours are `$Col...`).
+  Tests: `CLEANVIEW_SETUP_ROOT` installs into another folder (shortcuts in a folder inside it,
+  nothing opened), `CLEANVIEW_SETUP_SHOTS` saves each page as a picture and clicks through,
+  `CLEANVIEW_SETUP_FAIL_AT`, `CLEANVIEW_SETUP_NO_CLEANLISTEN` (download as a new PC does) and
+  `CLEANVIEW_SETUP_CANCEL_AT`; run on a desktop that's never shown (`tools/hidden_desktop.py`):
+  a full install, a download install cancelled during the speech model and then run again, a
+  failure; nothing showed on her screen. Not seen on her screen. Passed to Play, CleanListen,
+  CleanRead and ReadAloud.
+- No CleanView.exe where another antivirus is in charge (1.18.180, 2026-12-08; the owner: "when
+  installed on computers with a virus software they always alert on the clean programs. why is
+  that?", "avg. it says warning and says it put it in the sandbox", "it was the exe file but it
+  did close after about 10 seconds of scanning it", then "i guess skip the exe", "for all
+  programs", "Yes, release it"). CleanView.exe is pythonw.exe with its description and icon
+  changed, so it has no signature and is a file no other PC has: AVG (and Avast, Norton...)
+  hold such a file back to check it. `launcher.other_antivirus` asks Windows (PowerShell,
+  hidden: Security Center's AntiVirusProduct names other than Defender, and
+  Get-MpComputerStatus) and answers [] when Defender is running normally with real-time
+  protection on (this PC lists an old McAfee trial while Defender is in charge), otherwise the
+  other names; any trouble is [] (as before). Kept `AV_DAYS` (2) in APP_DATA\antivirus.txt.
+  `_own_exe_ok()` (Smart App Control off and no other antivirus) decides in `as_own_exe` and
+  `start_app`; otherwise CleanView runs under the venv's signed pythonw.exe and Task Manager
+  says "Python" on that PC. `CLEANVIEW_ANTIVIRUS` for tests ("" none, else a name).
+  Passed to CleanListen (whose launcher makes CleanRead's too), Play and ReadAloud. Not tried
+  on a PC with AVG. `test_own_exe`.
+- Underwear judged by context (1.18.181, 2026-12-08; the owner, of The Rookie S1E1, teens, Claude,
+  made on 1.18.179: "there is scene of bra and panties - this normally not necessarily an issue,
+  but its implying a intimate relationship happened...it did good and removed the scene after,
+  but it did leave that scene", "immodest clothing filter would remove no matter context - no
+  immodest filter, CleanView needs to look at context"). The morning-after scene was cut from
+  25:30 (a passionate kiss widened by the final review to the couple's talk), but the shot of
+  her in her underwear before it (25:18-25:30, under the song) stayed; she cut it herself.
+  `cc.PIC_RULES`: someone in underwear or half-dressed is part of a sex scene, whether or not
+  immodest clothing is ticked and even with no other intimate scene near, when the context shows
+  the couple has just been or is about to be intimate (dressing or undressing in front of their
+  partner, a partner in the room or bed, clothes on the floor, a room they share, the morning
+  after, talk of the night before); underwear with nothing that suggests it (alone dressing for
+  work, a changing room, a doctor's exam, a disguise) is only immodest clothing. The same in
+  `OPT_TEXT["sex"]` (both: the dialogue readers' and the pictures') and the AI helper's bed
+  question (`ai.LOOK["bed"]`). Not done for the AI helper: an underwear find with Immodest
+  clothing off gets no closer look at all (only bed, kiss and nudity finds do), so without
+  Claude/ChatGPT/Gemini such a shot is still only caught when it's also a bed find. Taught for
+  the-rookie S1E1 (a new show entry): her own cut, from 5.5 s after "Hey, hey Everybody put your
+  glasses up..." to 1 s before "Tell me again why we can't go out for breakfast?", Sex scene, for
+  sex/implied/immodest. `test_rookie_underwear.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

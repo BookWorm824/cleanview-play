@@ -86,6 +86,40 @@ class OwnExe(unittest.TestCase):
             self.assertFalse(self.lm.as_own_exe())
             make.assert_not_called()
 
+    def test_not_while_another_antivirus_is_in_charge(self):
+        # the owner, 2026-12-08: AVG held CleanView.exe in its sandbox to check it
+        for name in ("start_app", "as_own_exe"):
+            with mock.patch.object(self.lm, "_smart_app_control_off", return_value=True), \
+                    mock.patch.dict(os.environ, {"CLEANVIEW_ANTIVIRUS": "AVG Antivirus"}), \
+                    mock.patch.object(self.lm, "make_own_exe") as make, \
+                    mock.patch("subprocess.Popen") as popen, \
+                    mock.patch.object(self.lm.sys, "executable", r"C:\venv\Scripts\pythonw.exe"):
+                getattr(self.lm, name)()
+                make.assert_not_called()
+                if name == "start_app":
+                    self.assertEqual(popen.call_args[0][0][0], r"C:\venv\Scripts\pythonw.exe")
+
+    def test_which_antivirus_counts(self):
+        import subprocess
+        import types
+        tmp = Path(tempfile.mkdtemp(prefix="cv-av-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        cache = tmp / "antivirus.txt"
+        for out, want in (("defender=no\nAVG Antivirus\n", ["AVG Antivirus"]),
+                          ("defender=yes\nMcAfee\n", []),       # an old trial, Defender on
+                          ("defender=no\n", []), ("", []), ("oops", [])):
+            cache.unlink(missing_ok=True)
+            with mock.patch.dict(os.environ), \
+                    mock.patch.object(subprocess, "run",
+                                      return_value=types.SimpleNamespace(stdout=out)):
+                os.environ.pop("CLEANVIEW_ANTIVIRUS", None)
+                self.assertEqual(self.lm.other_antivirus(cache), want, out)
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("not again")), \
+                mock.patch.dict(os.environ):
+            os.environ.pop("CLEANVIEW_ANTIVIRUS", None)
+            cache.write_text("checked\nNorton\n", encoding="utf8")
+            self.assertEqual(self.lm.other_antivirus(cache), ["Norton"])   # kept 2 days
+
     def test_already_cleanview_exe(self):
         with mock.patch.object(self.lm.sys, "executable", str(self.folder / "CleanView Play.exe")), \
                 mock.patch.object(self.lm, "make_own_exe") as make:

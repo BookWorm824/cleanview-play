@@ -3485,7 +3485,9 @@ OPT_TEXT = {"graphic": "graphic violence (blood and wounds shown, bloody bodies)
                           "and bloody accident injuries",
             "nudity": "nudity (private parts actually shown)",
             "implied": "implied nudity (undressed but covered by sheets, towels or the camera)",
-            "sex": "sex scenes, and the couple's bedroom scenes just before or after them",
+            "sex": "sex scenes, the couple's bedroom scenes just before or after them, and "
+                   "someone in underwear when the context shows they've just been or are "
+                   "about to be intimate",
             "violence": "violence",
             "gore": "gore (insides shown: organs, dismemberment)",
             "medical": "medical scenes (blood, wounds or insides in surgery, an autopsy or "
@@ -4480,7 +4482,9 @@ PIC_TEXT = {"violence": "violence (fighting, shooting, attacks, threatening with
                    "and touching someone's private parts, and the couple's bedroom scenes "
                    "just before or after an intimate scene of theirs (leading into it, "
                    "undressing or getting dressed, lying or waking up together, talking about "
-                   "it; 1.18.176)",
+                   "it; 1.18.176), and someone in underwear or half-dressed when the context "
+                   "shows the couple has just been or is about to be intimate, whether or not "
+                   "immodest clothing is ticked (1.18.181)",
             "immodest": "immodest (swimsuits, underwear, very revealing clothes)",
             "smoking": "smoking (cigarettes, cigars, pipes, vaping)",
             "drinking": "drinking alcohol",

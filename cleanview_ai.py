@@ -988,9 +988,13 @@ LOOK = {
     "bed": ("Question: is something sexual happening (sex, even with clothes on; making out in "
             "bed; undressing each other; oral sex, such as a head moving at someone's lap or "
             "under the covers below someone's waist; a hand at or inside someone's crotch, "
-            "pants or skirt)? Who is the couple (a man and a woman, two men, two women)? Two "
-            "people only sitting or lying in bed together talking or sleeping, or someone "
-            "alone in bed, is NOT." + WHO_HOW,
+            "pants or skirt; someone in underwear or half-dressed with their partner when it "
+            "shows they've just been or are about to be intimate: getting dressed or "
+            "undressing in front of them, in the bedroom or hotel room they share, the "
+            "morning after)? Who is the couple (a man and a woman, two men, two women)? Two "
+            "people only sitting or lying in bed together talking or sleeping, someone "
+            "alone in bed, or someone alone in underwear (dressing for work, a changing room, "
+            "a doctor's exam), is NOT." + WHO_HOW,
             {"type": "object", "properties": {
                 "see": {"type": "string"},
                 "intimate": {"type": "boolean"},
