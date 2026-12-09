@@ -173,6 +173,12 @@ MODERATE = [
     r"(sweet|kick|big|fat|lazy|hard|half|wise|candy|cheap|kiss|tight|crazy|stupid|sorry|"
     r"lame|weird|broke|punk|wuss|bad|dumb|smart|jack|whole|cold|hot|mean|tough|fine|"
     r"nice|cool|pretty|ugly|old|cute|great|bitch)ass(es|ed)?",
+    # any other "something-ass" (1.18.183; The Rookie's "fancy-ass facility" played):
+    # not class, glass, grass, brass, pass, mass, bass, lass, sass, harass, compass,
+    # carcass, molasses or canvass(ed). In the 272,118 past lines here it adds only
+    # swears: grown-ass (11), pain-in-the-ass, fancy-, rank-, bare- and Team-Six-ass.
+    # "pansy-ass" stays a slur (SLURS).
+    r"(?!pansy)[a-z]{3,}(?<![lrpmbcsv])ass(es|ed)?",
     r"bastard.*", r"piss.*", r"dicks?", r"dickhead.*", r"pricks?", r"bollocks",
     r"bugger.*", r"wanker.*", r"twats?", r"douche.*", r"cocksucker.*",
     # German, French and Spanish ones said in English films (National Treasure: "Merde")
@@ -1521,6 +1527,15 @@ def transcribe(path, rec, progress=None, chunk=30.0, overlap=2.0, cancel=None):
     return out
 
 
+# A word's start is looked for this much further back than its end, and with no pause
+# before it the mute starts LATE_START early (1.18.183; it was 0.15). The Rookie S1E2's
+# "pain in my a**" was heard 0.24 s after it was said, so its first sound played in the
+# clean copy; in that season 211 of 263 words had no pause before them (music under the
+# talking), and a dozen were heard again when the clean copies were scanned.
+START_MORE = 0.15
+LATE_START = 0.3
+
+
 def snap_edges(path, s, e, wide=False, audio=None):
     """Timestamps are only accurate to ~80ms, and the speech recognition often puts
     a word's start late, after its soft first sound (the "f" of a swear). Look at the
@@ -1529,7 +1544,8 @@ def snap_edges(path, s, e, wide=False, audio=None):
     audio: the video's sound track from probe(), so this listens to the same track
     and channel (the centre one on surround) as the speech recognition did."""
     reach = 0.35 if wide else 0.25
-    t0 = max(0.0, s - reach - 0.05)
+    before = reach + START_MORE
+    t0 = max(0.0, s - before - 0.05)
     dur = (e + reach + 0.05) - t0
     track = ["-map", f"0:{audio['index']}"] if audio else []
     chain = "aresample=async=1:first_pts=0" + (
@@ -1540,7 +1556,7 @@ def snap_edges(path, s, e, wide=False, audio=None):
     a = np.frombuffer(raw[: len(raw) // 4 * 4], dtype=np.float32)
     hop = SR // 100
     if len(a) < hop * 5:
-        return round(max(0, s - 0.15), 3), round(e + 0.15, 3)
+        return round(max(0, s - LATE_START), 3), round(e + 0.15, 3)
     en = np.array([np.sqrt(np.mean(a[k:k + hop] ** 2)) for k in range(0, len(a) - hop, hop)])
     en = np.convolve(en, np.ones(3) / 3, mode="same")
     tt = t0 + np.arange(len(en)) * 0.01
@@ -1554,8 +1570,8 @@ def snap_edges(path, s, e, wide=False, audio=None):
         idx = np.where((tt >= lo) & (tt <= hi) & (en < floor))[0]
         return idx if len(idx) else None
 
-    lo, hi = silent(s - reach, s), silent(e, e + reach)
-    ns = float(tt[lo[-1]]) - 0.02 if lo is not None else s - 0.15
+    lo, hi = silent(s - before, s), silent(e, e + reach)
+    ns = float(tt[lo[-1]]) - 0.02 if lo is not None else s - LATE_START
     ne = float(tt[hi[0]]) + 0.03 if hi is not None else e + 0.15
     return round(max(0, ns), 3), round(max(ne, e), 3)
 

@@ -181,6 +181,10 @@ touch", then "keeping clean view as a save program only add a play now feature f
   Defender, and [] while Defender's own protection is on; kept 2 days in
   `%LOCALAPPDATA%\CleanView Play\antivirus.txt`; `CLEANVIEW_ANTIVIRUS` for tests, "" in
   support.py) and `_own_exe_ok()` in `as_own_exe()` and `start_app()`. Same as Save's.
+  CleanView 1.18.183 merged (1.0.102): mutes start earlier (`snap_edges`); older scans' word
+  mutes (not marked `early`) are moved `START_MORE` earlier by `engine.early_starts`, which
+  `cvplay.play_list` runs as render() does. A clean copy whose original was scanned here
+  offers that scan (`original_ask`, Play's words: "the original is played instead").
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2159,6 +2163,35 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   Claude call, 28 stretches of loud music, every tick kept; all 30 Rookie episodes she scanned
   today are offered it (their sound scans have the loudness). Not seen on her screen.
   `test_add_filters.py`.
+- Her Rookie clean copies scanned again (1.18.183, 2026-12-08; the owner: "I just did a re run
+  on a batch of clean episode for the music - and I was actually surprised how much CleanView
+  missed!", then "Yes, all three"). She picked the 20 clean copies (Teens, Claude), so each was
+  a whole new scan. Most of what it found wasn't missed: words the copy's subtitles show blanked
+  ("—") that Claude guessed at, already silent; Flirting conversations offered unticked; names
+  misheard ("Screw Trapp"). What was real: (1) about a dozen words muted the first time were
+  heard again, their first sound left in. S1E2's "pain in my a**" was heard 0.24 s after it
+  was said, and with talking right up to it `snap_edges` started the mute only 0.15 s early;
+  in that season 211 of 263 heard words had no pause before them (music under the talking). A
+  word's start is now looked for `START_MORE` (0.15 s) further back than its end, and with no
+  pause the mute starts `LATE_START` (0.3 s) early (S1E2's now starts at 2431.94, the word
+  from about 2432.0; it was 2432.09). Words snapped this way are marked `"early"`; `render`
+  starts older ones `START_MORE` earlier (`early_starts`, `SNAPPED`), so a clean copy saved
+  again from an earlier scan gets it too. (2) "fancy-a**" (S1E7) wasn't on the list: the hyphen
+  is dropped and only listed joined forms counted. `MODERATE` takes any "something-ass" of 3+
+  letters, not after l, r, p, m, b, c, s or v (class, glass, grass, brass, pass, mass, bass,
+  sass, harass, compass, carcass, molasses, canvass) nor "pansy" (a slur). In the 272,118 past
+  lines here it adds only grown-a** (11), pain-in-the-a**, fancy-, rank-, bare- and
+  Team-Six-a**. (3) A clean copy picked to clean again whose original was scanned:
+  Start cleaning asks first (`original_ask`) and Yes makes the job the original's, with its
+  scan used again or what's been ticked since added (`engine.original_scan`: `original_of`
+  finds the original beside the "Clean" folder or in the same folder, any video kind;
+  `work_of` its views folder by the path written either way, "/" chosen or "\\" dropped);
+  the clean copy is made again from the original and replaces the old one. No: the clean copy
+  is scanned as before. Not fixed (the picture AI's run-to-run differences): S1E17's two
+  campfire kisses, S1E3's couple in bed at the start, S1E5's lingerie scene judged "not an
+  issue" the first time. Play's player needs `early_starts` for older scans (told).
+  For CleanListen, CleanRead and CleanStream: the "something-a**" rule (and CleanListen's
+  `snap_edges`). `test_clean_copy_again.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

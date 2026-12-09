@@ -78,6 +78,8 @@ def play_list(st, cuts=None, lines=None, words=None, quiet=None, blurs=None):
         lines = [l for l in st.get("lines", []) if l.get("mute")]
     if words is None:
         words = st.get("mutes", [])
+    # word mutes from scans before 1.18.183 start a little earlier, as render() does
+    words = engine.early_starts(words)
     if quiet is None:
         quiet = [q for q in st.get("quiet", []) if q.get("lower", True)]
     if blurs is None:              # bad words written on screen, blurred (1.18.165)

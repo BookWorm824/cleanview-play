@@ -66,6 +66,17 @@ class PlayList(unittest.TestCase):
         want = engine._mute_filters(engine._merge(mute_rs + cut_rs), 0.0)
         self.assertEqual(cvplay.play_list(st)["af"], "lavfi=[" + ",".join(want) + "]")
 
+    def test_an_older_scans_word_starts_earlier(self):
+        # 1.18.183: render() starts word mutes snapped the old way START_MORE earlier, so
+        # playing does too; one already marked "early" isn't moved again
+        old = {"s": 50.0, "e": 50.4, "cat": "swear", "src": "audio", "word": "d**n"}
+        new = dict(old, s=70.0, e=70.4, early=True)
+        e = cvplay.play_list(st_with(duration=300.0), cuts=[], lines=[], words=[old, new],
+                             quiet=[])
+        self.assertIn(f"between(t,{50.0 - engine.cl.START_MORE:.3f},50.400)", e["af"])
+        self.assertIn("between(t,70.000,70.400)", e["af"])
+        self.assertEqual(old["s"], 50.0)                            # the scan itself untouched
+
     def test_a_sound_only_scene_is_silenced_not_skipped(self):
         # 1.18.154: "Mute the sound only" keeps the picture; 10 s, longer than a long silence,
         # and still not skipped (render() mutes these after long_mutes)

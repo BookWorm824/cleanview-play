@@ -15,9 +15,11 @@ HEARD = [["Sex?", 715.9, 716.3], ["I'll", 716.4, 716.55], ["explain", 716.55, 71
 
 
 def near(case, got, want):
-    """the edges are moved a little into silence (snap_edges), so about where they're said"""
-    for g, w in zip(got, want):
-        case.assertAlmostEqual(g, w, delta=0.2)
+    """the edges are moved a little into silence (snap_edges), so about where they're said;
+    the start up to cvcore.LATE_START early with nothing to listen to (1.18.183)"""
+    case.assertGreaterEqual(got[0], want[0] - engine.cl.LATE_START - 0.05)
+    case.assertLessEqual(got[0], want[0] + 0.2)
+    case.assertAlmostEqual(got[1], want[1], delta=0.2)
 
 
 def st(asr):

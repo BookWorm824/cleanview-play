@@ -361,6 +361,21 @@ def add_ask(n, of, names):
             f"Press No to scan again from the start.")
 
 
+def original_ask(n, of):
+    """The question when clean copies were picked whose originals were scanned (1.18.183)."""
+    which = ("This is a clean copy" if of == 1 else
+             f"All {of} of these are clean copies" if n == of else
+             f"{n} of these {of} videos are clean copies")
+    one = n == 1
+    # Play makes no copies: the original is played instead, with the parts taken out
+    return (f"{which}, and {'its original was' if one else 'their originals were'} "
+            f"scanned before.\n\nUse {'that scan' if one else 'those scans'}? Everything found "
+            f"then, and your ticks, stay as they were, only what you've ticked since is looked "
+            f"for, and the {'original is' if one else 'originals are'} played instead. It's "
+            f"much quicker than a whole scan.\n\n"
+            f"Press No to scan the clean {'copy' if one else 'copies'} from the start.")
+
+
 def dropped_videos(paths):
     """The videos among what was dropped: video files, and the videos in dropped folders and
     their folders (not the "Clean" folder's copies, nor a "(Clean)" copy beside them; one
@@ -3275,11 +3290,32 @@ class App(tk.Tk):
             key = hashlib.sha1(f"{v}:{os.path.getsize(v)}".encode()).hexdigest()[:16]
             self.jobs.append({"video": v, "work": APP_DATA / "views" / key, "analysis": None,
                               "error": None})
+        # clean copies picked to clean again whose originals were scanned: the originals'
+        # scans, with what's been ticked since added, if she says so (1.18.183; the owner
+        # re-ran her Rookie clean copies for the loud music, and each was scanned from the
+        # start, its silences and blanked subtitles read again)
+        origs = {}
+        for k, j in enumerate(self.jobs):
+            got = engine.original_scan(j["video"], self.scan_opts, self.groups)
+            if got is not None:
+                origs[k] = got
+        if origs:
+            chime()
+            self.config(cursor="")
+            if messagebox.askyesno("CleanView", original_ask(len(origs), len(self.jobs)),
+                                   parent=self):
+                for k, (name, work, how, got) in origs.items():
+                    j = self.jobs[k]
+                    j["video"], j["work"], j[how] = name, Path(work), got
+                self.videos = [j["video"] for j in self.jobs]
+            self.config(cursor="watch")
         # scanned before with the same choices: that scan, with what's been learned since
         # (1.18.117; the owner: "we are having to have people scan things multiple times to
         # get the results"), if she says so
         saved = {}
         for k, j in enumerate(self.jobs):
+            if "reuse" in j or "add" in j:
+                continue
             st = engine.saved_scan(j["work"], j["video"], self.scan_opts, self.groups)
             if st is not None:
                 saved[k] = st
@@ -3296,7 +3332,7 @@ class App(tk.Tk):
         # want to reset all the filters")
         more = {}
         for k, j in enumerate(self.jobs):
-            if k in saved:
+            if k in saved or "reuse" in j or "add" in j:
                 continue
             got = engine.scan_to_add(j["work"], j["video"], self.scan_opts, self.groups)
             if got is not None:

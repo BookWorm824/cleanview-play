@@ -3782,6 +3782,7 @@ def word_mute(st, line, word, why, used=None):
     try:
         m["s"], m["e"] = cl.snap_edges(st["path"], m["s"], m["e"], wide=src != "claude",
                                        audio=(st.get("info") or {}).get("audio"))
+        m["early"] = True               # snapped the 1.18.183 way (`early_starts`)
     except Exception:
         pass
     st.setdefault("mutes", []).append(m)
@@ -4472,6 +4473,63 @@ def clean_stem(stem):
 
 def is_clean_copy(video):
     return bool(CLEAN_MARK.search(Path(video).stem))
+
+
+def original_of(video):
+    """The original a "(Clean)" copy was made from: a video named the same without the mark
+    beside its "Clean" folder (or in the same folder), whatever its kind (.m4v cleaned to
+    .mp4). None when it isn't a clean copy or the original isn't there."""
+    p = Path(video)
+    if not is_clean_copy(p):
+        return None
+    stem = clean_stem(p.stem).lower()
+    places = [p.parent.parent, p.parent] if p.parent.name.lower() == "clean" else [p.parent]
+    for folder in places:
+        try:
+            found = sorted(f for f in folder.iterdir() if f.is_file()
+                           and f.suffix.lower() in VIDEO_EXTS and f.stem.lower() == stem
+                           and not is_clean_copy(f))
+        except OSError:
+            continue
+        if found:
+            return found[0]
+    return None
+
+
+def work_of(video):
+    """(a video's own folder under views, the path as it was named by) when it has a scan in
+    it, else None. The window names the folder by the path as it was given: written with "/"
+    when chosen, "\\" when dropped."""
+    p = Path(video)
+    try:
+        size = os.path.getsize(p)
+    except OSError:
+        return None
+    for name in (p.as_posix(), str(p)):
+        w = ai.APP_DATA / "views" / hashlib.sha1(f"{name}:{size}".encode()).hexdigest()[:16]
+        if (w / "analysis.json").exists():
+            return w, name
+    return None
+
+
+def original_scan(video, opts, groups):
+    """For a clean copy picked to clean again (1.18.183; the owner re-ran her Rookie clean
+    copies for loud music, and each was scanned again from the start, its copy's silences
+    and blanked subtitles read anew): its original's earlier scan, when it can be used as
+    it is or with what's been ticked since added. (original, work folder, "reuse", scan) or
+    (original, work folder, "add", what was added); else None."""
+    orig = original_of(video)
+    found = work_of(orig) if orig is not None else None
+    if found is None:
+        return None
+    work, name = found
+    st = saved_scan(work, name, opts, groups)
+    if st is not None:
+        return name, work, "reuse", st
+    got = scan_to_add(work, name, opts, groups)
+    if got is not None:
+        return name, work, "add", got[1]
+    return None
 
 
 def clean_folder(video):
@@ -6556,6 +6614,7 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
     for m in mutes:
         m["s"], m["e"] = cl.snap_edges(path, m["s"], m["e"], wide=m["src"] != "audio",
                                        audio=info["audio"])
+        m["early"] = True               # snapped the 1.18.183 way (`early_starts`)
 
     # Claude/ChatGPT looks through the whole picture meanwhile (1.18.46): it needs only the
     # video, what was heard and the subtitles, all in now; same stills, context and question
@@ -7460,6 +7519,23 @@ def _blur_filters(blurs, size):
 SHARP_SAVE_SHARE = 0.15    # of the progress bar, the save before the AI sharpener's part
 
 
+# Words found before 1.18.183 had their mutes start only 0.15 s before a word with no pause
+# before it (cvcore.LATE_START), and the first sound of some played; a clean copy saved from
+# such a scan (a scan used again, a review picked up, a filter added) starts them
+# cvcore.START_MORE earlier. Words snapped since are marked "early".
+SNAPPED = {"audio", "subtitles", "subtitles-estimated", "claude", "claude-estimated"}
+
+
+def early_starts(mutes):
+    """The word mutes, each one snapped before 1.18.183 starting START_MORE earlier."""
+    out = []
+    for m in mutes:
+        if m.get("src") in SNAPPED and not m.get("early"):
+            m = dict(m, s=round(max(0.0, m["s"] - cl.START_MORE), 3), early=True)
+        out.append(m)
+    return out
+
+
 def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, encoders=None,
            lines=None, words=None, quiet=None, blurs=None, picture="off"):
     """Write the clean copy. cuts: list of {"s","e"} (default: scenes with cut=True).
@@ -7488,6 +7564,7 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
         lines = [l for l in st.get("lines", []) if l.get("mute")]
     if words is not None:          # the swear words left ticked on the review page
         st["mutes"] = list(words)
+    st["mutes"] = early_starts(st.get("mutes", []))
     if quiet is None:              # loud music to turn down (default: what's ticked)
         quiet = [q for q in st.get("quiet", []) if q.get("lower", True)]
     if blurs is None:              # words written on screen to blur (1.18.165)
