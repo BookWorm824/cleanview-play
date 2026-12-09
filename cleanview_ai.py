@@ -65,8 +65,16 @@ OLLAMA = os.environ.get("CLEANVIEW_OLLAMA", "http://127.0.0.1:11434")
 # drips and blood draws as "illegal drugs"), gestures and nudity; on gore, asked as a
 # checklist (LOOK["gore"]), it got 29 of 30 clear-cut scenes right, the thinking build 28.
 # Existing installs download it once on "Getting ready" (tools_missing: "newer AI models").
-VISION_MODELS = [m for m in (os.environ.get("CLEANVIEW_VISION_MODEL"), "qwen3-vl:8b-instruct",
-                             "qwen3-vl:8b", "qwen2.5vl:7b") if m]          # looks at pictures
+# Qwen 3.5 (9b, 6.6 GB, vision built in) comes first since 1.18.184 (2026-12-08; the owner, told
+# the test: "can we replace the model with the new"). On 218 past scenes Claude had judged it
+# agreed with Claude 42% of the time (qwen3-vl instruct 28%): bed scenes 11/17 (9), kisses 19/24
+# (18), false "blood" cut 100/146 (132), real blood 10/24 sure and 12 unclear (offered unticked;
+# instruct 16 sure, 4 dropped), 2.5 s a scene here (11 s, while a save ran). Its thinking is
+# turned off by think=False, as instruct's. An Ollama too old for it, or a failed download,
+# keeps the older ones (ensure_ai tries each in turn). The dialogue stays with qwen3:8b: on 25
+# missed lines from her reports Qwen 3.5 caught 2 (qwen3:8b none), not worth a second change.
+VISION_MODELS = [m for m in (os.environ.get("CLEANVIEW_VISION_MODEL"), "qwen3.5:9b",
+                             "qwen3-vl:8b-instruct", "qwen3-vl:8b", "qwen2.5vl:7b") if m]  # pictures
 TEXT_MODELS = [m for m in (os.environ.get("CLEANVIEW_TEXT_MODEL"), "qwen3:8b",
                            "qwen2.5:7b") if m]               # reads the dialogue
 VISION_MODEL, TEXT_MODEL = VISION_MODELS[0], TEXT_MODELS[0]
@@ -734,6 +742,80 @@ def model_ready(name=None):
     return _pick(VISION_MODELS, have) is not None and _pick(TEXT_MODELS, have) is not None
 
 
+# Old picture models are taken off the PC once the newest has answered (1.18.185, 2026-12-08;
+# the owner: "can we just replace the old model off peoples pc on update"). Each is ~6 GB.
+# Only CleanView's own old picture models, only when the newest (not one forced with
+# CLEANVIEW_VISION_MODEL) has given a real answer here, so a PC whose Ollama can't run it keeps
+# the old one; and never one another CleanView install on this PC (CleanView Play has its own
+# copy of this file) still asks for first, or it would download it again.
+OLD_PICTURE_MODELS = ("qwen3-vl:8b-instruct", "qwen3-vl:8b", "qwen2.5vl:7b")
+_tidied = False
+
+
+def _wanted_elsewhere():
+    """The picture model each other CleanView install on this PC asks for first."""
+    out = set()
+    home = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    try:
+        dirs = [d for d in home.iterdir() if d.name.lower().startswith("cleanview")]
+    except OSError:
+        return out
+    for d in dirs:
+        f = d / "app" / "cleanview_ai.py"
+        try:
+            if f.resolve() == Path(__file__).resolve():
+                continue
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"^VISION_MODELS\s*=(.*?)\bif m\]", text, re.S | re.M)
+        names = re.findall(r'"([\w.-]+:[\w.-]+)"', m.group(1)) if m else []
+        if names:
+            out.add(names[0])
+    return out
+
+
+def remove_old_pictures():
+    """Take the old picture models off this PC (see OLD_PICTURE_MODELS). Returns what went."""
+    if os.environ.get("CLEANVIEW_VISION_MODEL") or os.environ.get("CLEANVIEW_KEEP_OLD_MODELS") \
+            or VISION_MODEL != VISION_MODELS[0]:
+        return []
+    try:
+        have = _installed()
+        if _pick([VISION_MODELS[0]], have) is None:
+            return []
+        keep = _wanted_elsewhere()
+        gone = []
+        for m in OLD_PICTURE_MODELS:
+            name = _pick([m], have)
+            if not name or m in keep or m in VISION_MODELS[:1]:
+                continue
+            req = urllib.request.Request(OLLAMA + "/api/delete", method="DELETE",
+                                         data=json.dumps({"model": name}).encode(),
+                                         headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=60).close()
+            gone.append(m)
+    except Exception:
+        return []                       # never a problem of its own; tried again next time
+    if gone:
+        try:
+            APP_DATA.mkdir(parents=True, exist_ok=True)
+            with open(APP_DATA / "old_models_removed.txt", "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M')} removed {', '.join(gone)} "
+                        f"({VISION_MODELS[0]} answered)\n")
+        except OSError:
+            pass
+    return gone
+
+
+def _tidy_after_answer(model, images):
+    global _tidied
+    if _tidied or not images or model != VISION_MODELS[0]:
+        return
+    _tidied = True
+    threading.Thread(target=remove_old_pictures, daemon=True).start()
+
+
 def install_ollama(progress=None):
     """Download and run Ollama's own installer (per-user, no admin)."""
     say = progress or (lambda f, m: None)
@@ -886,6 +968,7 @@ def chat(prompt, images=None, schema=None, timeout=300, model=None):
         return saved
     answer = _chat_now(payload, model, timeout * time_factor(model))
     _save_answer(key, answer)
+    _tidy_after_answer(model, images)
     return answer
 
 

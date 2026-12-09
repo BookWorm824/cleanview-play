@@ -185,6 +185,11 @@ touch", then "keeping clean view as a save program only add a play now feature f
   mutes (not marked `early`) are moved `START_MORE` earlier by `engine.early_starts`, which
   `cvplay.play_list` runs as render() does. A clean copy whose original was scanned here
   offers that scan (`original_ask`, Play's words: "the original is played instead").
+  1.0.102 also has 1.18.184-185 (the owner in the Save chat: "can the new model be used on both
+  clean view", "an delete old", "going forward only play will be available for download to
+  people"): Qwen 3.5 9b looks at the pictures, and the old picture models are deleted once it
+  has answered (`ai.remove_old_pictures`, skipped for a model another CleanView install here
+  still asks for first; tests keep `CLEANVIEW_KEEP_OLD_MODELS=1` in support.py).
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2192,6 +2197,38 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   issue" the first time. Play's player needs `early_starts` for older scans (told).
   For CleanListen, CleanRead and CleanStream: the "something-a**" rule (and CleanListen's
   `snap_edges`). `test_clean_copy_again.py`.
+- Qwen 3.5 looks at the pictures (1.18.184, 2026-12-08; the owner asked whether a newer model
+  would help, chose "test qwen", and, told the results, "can we replace the model with the
+  new"). `ai.VISION_MODELS` starts with "qwen3.5:9b" (6.6 GB, Q4_K_M, vision and thinking built
+  in; `think=False` turns the thinking off, as with instruct). Tested here on 218 past scenes
+  Claude had judged (`frames.json`: gore 24 real / 146 not, kiss 24 / 3, bed 17 / 4), the same
+  questions as the closer look (`second_look`): it agreed with Claude 42% of the time
+  (qwen3-vl:8b-instruct 28%), bed scenes 11 of 17 cut (9), kisses 19 of 24 (18), false blood
+  100 of 146 cut (132); real blood 10 of 24 sure and 12 unclear, offered unticked (instruct 16
+  sure, 4 dropped; Qwen 3.5 dropped 2), 2.5 s a scene (11 s, but a save was running then).
+  Both still cut most false blood: weak spot 2. On this PC's RTX 5070 Laptop it ran 13% on the
+  processor. The dialogue stays with qwen3:8b: on the 25 lines her reports showed it missed
+  Qwen 3.5 caught 2 (qwen3:8b none, with 11 wrong flags to its 4), not worth a second download.
+  Every install downloads it once on "Getting ready" ("newer AI models", `_upgrade_mark`'s name
+  follows the first model, so the 3 tries start again); until then, or with an Ollama too old
+  to run it, instruct is used (`ensure_ai` goes down the list). The old models stay installed.
+  A saved scan still counts (`clip_signature` is the picture scan's, not the closer look's
+  model; the scan notes which model looked). Not tried on her laptop (GTX 1660 Ti, 6 GB:
+  partly on the processor, as instruct is). To go back: drop "qwen3.5:9b" from the list, or
+  `CLEANVIEW_VISION_MODEL=qwen3-vl:8b-instruct` on one PC. `test_picture_model.Qwen35First`.
+- The old picture models are taken off the PC (1.18.185, 2026-12-08; the owner: "can we just
+  replace the old model off peoples pc on update", "can the new model be used on both clean
+  view", "an delete old"). `ai.remove_old_pictures` deletes `OLD_PICTURE_MODELS`
+  (qwen3-vl:8b-instruct, qwen3-vl:8b, qwen2.5vl:7b, ~6 GB each) through Ollama's /api/delete,
+  started once in the background after the newest picture model gives a real answer
+  (`_tidy_after_answer` from `chat`, `_tidied`), so a PC whose Ollama can't run Qwen 3.5 keeps
+  the old one. Never: a model another CleanView install on this PC still asks for first
+  (`_wanted_elsewhere` reads `%LOCALAPPDATA%\CleanView*\app\cleanview_ai.py`; CleanView Play
+  has its own copy, and would download it again), when `CLEANVIEW_VISION_MODEL` forces one,
+  the dialogue model or anyone else's models. What went is noted in
+  APP_DATA\old_models_removed.txt. Tests talk to the real Ollama here, so `support.py` sets
+  `CLEANVIEW_KEEP_OLD_MODELS` and none is ever removed by them. Going back to an old model now
+  means downloading it again. Play makes the same switch (told). `test_old_models_removed.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

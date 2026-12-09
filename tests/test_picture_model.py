@@ -52,8 +52,36 @@ class WhichModel(unittest.TestCase):
                                   lambda m, progress=None, label="": (pulled.append(m),
                                                                      have.add(m))):
             ai.ensure_ai()
-        self.assertEqual(pulled, ["qwen3-vl:8b-instruct"])               # only the new one
-        self.assertEqual(ai.VISION_MODEL, "qwen3-vl:8b-instruct")
+        self.assertEqual(pulled, ["qwen3.5:9b"])                         # only the new one
+        self.assertEqual(ai.VISION_MODEL, "qwen3.5:9b")
+
+
+class Qwen35First(unittest.TestCase):
+    """1.18.184: Qwen 3.5 looks at the pictures where it's installed; the others meanwhile."""
+    def test_newest_first(self):
+        self.assertEqual(ai.VISION_MODELS[-4:], ["qwen3.5:9b", "qwen3-vl:8b-instruct",
+                                                 "qwen3-vl:8b", "qwen2.5vl:7b"])
+
+    def test_picked_when_there(self):
+        have = {"qwen3.5:9b", "qwen3-vl:8b-instruct", "qwen3:8b"}
+        with mock.patch.object(ai, "_installed", lambda: have), \
+                mock.patch.object(ai, "VISION_MODEL", ai.VISION_MODEL):
+            self.assertTrue(ai.choose_models())
+            self.assertEqual(ai.VISION_MODEL, "qwen3.5:9b")
+
+    def test_an_old_ollama_keeps_instruct(self):
+        have = {"qwen3-vl:8b-instruct", "qwen3:8b"}
+
+        def pull(m, progress=None, label=""):
+            if m == "qwen3.5:9b":
+                raise RuntimeError("requires a newer version of Ollama")
+            have.add(m)
+        with mock.patch.object(ai, "_installed", lambda: have), \
+                mock.patch.object(ai, "start_ollama", lambda wait=60: True), \
+                mock.patch.object(ai, "pull_model", pull), \
+                mock.patch.object(ai, "VISION_MODEL", ai.VISION_MODEL):
+            ai.ensure_ai()
+            self.assertEqual(ai.VISION_MODEL, "qwen3-vl:8b-instruct")
 
 
 class TriedAgainAfterAFailedDownload(unittest.TestCase):
@@ -69,7 +97,7 @@ class TriedAgainAfterAFailedDownload(unittest.TestCase):
         self.addCleanup(self.p.stop)
 
     def failed_try(self, works=False):
-        have = {"qwen3-vl:8b", "qwen3:8b"} | ({"qwen3-vl:8b-instruct"} if works else set())
+        have = {"qwen3-vl:8b", "qwen3:8b"} | ({ai.VISION_MODELS[0]} if works else set())
         with mock.patch.object(ai, "_installed", lambda: have):
             engine._note_upgrade()
 

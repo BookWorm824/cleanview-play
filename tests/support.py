@@ -27,6 +27,8 @@ os.environ.pop("CLEANVIEW_RESUME", None)
 # at its own little server; anything else goes nowhere.
 NO_INBOX = "http://127.0.0.1:9/exec"
 os.environ["CLEANVIEW_INBOX"] = NO_INBOX
+# Never take an AI model off this PC (1.18.185): the tests talk to the real Ollama here.
+os.environ["CLEANVIEW_KEEP_OLD_MODELS"] = "1"
 # "Is there internet?" (Start cleaning asks): yes, without trying. A test that wants no
 # internet sets it to "0".
 os.environ["CLEANVIEW_ONLINE"] = "1"
