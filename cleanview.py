@@ -3572,7 +3572,8 @@ OPT_TEXT = {"graphic": "graphic violence (blood and wounds shown, bloody bodies)
             "gore": "gore (insides shown: organs, dismemberment)",
             "medical": "medical scenes (blood, wounds or insides in surgery, an autopsy or "
                        "while a wound is treated, and medical needles: shots, blood draws, "
-                       "IVs), kept apart from violence and drugs",
+                       "IVs; on a person or an animal: a vet operating counts too), kept apart "
+                       "from violence and drugs",
             "immodest": "immodest clothing (swimsuits, underwear, very revealing clothes)",
             "smoking": "smoking (vaping too)",
             "drinking": "drinking", "drugs": "illegal drug use (not medical needles)",
@@ -4827,7 +4828,8 @@ PIC_TEXT = {"violence": "violence (fighting, shooting, attacks, threatening with
             "gore": "gore (insides on the outside: organs, entrails, brains, dismemberment)",
             "medical": "medical (blood, wounds or insides in a medical setting: surgery, an "
                        "autopsy or a body on a morgue table, a wound being stitched or treated; "
-                       "and medical needles: a shot, a blood draw, an IV going in)",
+                       "and medical needles: a shot, a blood draw, an IV going in; on a person "
+                       "or a living animal: a vet operating on a pet counts too)",
             "disturbing": "disturbing violence outside of combat (torture, executions, cruelty "
                           "to the helpless) and blood and injuries from an accident (a car "
                           "crash, a fall)",

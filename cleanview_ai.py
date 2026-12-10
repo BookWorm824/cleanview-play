@@ -1046,12 +1046,15 @@ def gore_level(answer):
 
 
 # Medical gore is its own filter (1.18.62, the owner: "a lot of the gore that gets flagged is
-# medical"; autopsies too, which only adults keep): the same look says where it is.
+# medical"; autopsies too, which only adults keep): the same look says where it is. A vet
+# operating on an animal counts (1.18.191, 2026-12-10; the owner, of a vet getting a dog ready
+# for an operation: "yes. it should count").
 MEDICAL_ASK = ("Also answer \"medical\": true if it is in a medical setting: an operating room, "
                "a hospital, an ambulance or doctor's office, a morgue or an autopsy table, or a "
                "doctor, nurse or medic treating, stitching or examining a wound (people in "
-               "scrubs, surgical gloves or masks). False for a crime scene, a fight or an "
-               "attack, even with police or medics standing by.")
+               "scrubs, surgical gloves or masks); a vet operating on or treating a living "
+               "animal counts too. False for a crime scene, a fight or an attack, even with "
+               "police or medics standing by, and for meat at a butcher's or in a kitchen.")
 
 
 PREFACE = ("These are a few frames from one moment of a TV show or movie. First describe in "

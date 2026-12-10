@@ -182,5 +182,19 @@ class OnlineAI(unittest.TestCase):
         self.assertNotIn("medical (", engine.picture_wanted(off))
 
 
+class AnimalsToo(unittest.TestCase):
+    """A vet operating on an animal is Medical (1.18.191, 2026-12-10; the owner, of a vet getting
+    a dog ready for an operation: "yes. it should count")."""
+
+    def test_every_reader_is_told(self):
+        import cleanview_ai as ai
+        import cleanview_claude as cc
+        self.assertIn("a vet operating on or treating a living animal counts", ai.MEDICAL_ASK)
+        self.assertIn("meat at a butcher's", ai.MEDICAL_ASK)
+        self.assertIn("a vet operating on a pet counts", cc.PIC_RULES)
+        o = engine.full_opts({"medical": True})
+        self.assertIn("a vet operating on a pet counts", engine.picture_wanted(o))
+
+
 if __name__ == "__main__":
     unittest.main()

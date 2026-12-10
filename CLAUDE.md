@@ -214,6 +214,9 @@ touch", then "keeping clean view as a save program only add a play now feature f
   And 1.18.190 (still 1.0.105): short hair alone isn't a man (`WHO_HOW`), and CLIP's guess at a
   couple (`clip_who`) needs 0.7 for two men or two women (`CLIP_WHO_SURE`), 0.5 for man & woman.
   Labels only; nothing is scanned again.
+  CleanView 1.18.191 merged (1.0.106): a vet operating on or treating a living animal is Medical
+  (`ai.MEDICAL_ASK`, `cc.PIC_RULES`, `PIC_TEXT`/`OPT_TEXT`); meat at a butcher's or in a kitchen
+  isn't. Wording only; nothing is scanned again.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2394,6 +2397,14 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   here, so a taught who-check (on the picture AI's view, like `picture_taught.json`) couldn't be
   made: it needs pictures of both. The closer look's new words weren't tried on the graphics
   card. `test_couple_who.py`.
+- A vet operating on an animal is Medical (1.18.191, 2026-12-10; the owner, looking for surgery
+  clips to teach from, sent a vet getting a dog ready for an operation; asked whether that
+  counts: "yes. it should count"). Told to every reader: the AI on this PC's closer look
+  (`ai.MEDICAL_ASK`: a vet operating on or treating a living animal; not meat at a butcher's or
+  in a kitchen), Claude, ChatGPT and Gemini (`cc.PIC_RULES`), the wanted text (`PIC_TEXT`,
+  `OPT_TEXT`). The start page's label is unchanged. Her clips (Facebook, Instagram) are listed in
+  `training\couples\clips to look at.txt` beside the repo; none opened yet (the built-in
+  browser needs each site approved once in the Claude app on the PC). `test_medical.AnimalsToo`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them
