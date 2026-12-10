@@ -200,6 +200,11 @@ touch", then "keeping clean view as a save program only add a play now feature f
   & woman" when the picture AI's own words name a man and a woman (`ai.who_seen`), and a scene
   the cloud picture review confirms takes its "who" (`couple_as_seen`). Labels only; the same
   cuts and skips.
+  CleanView 1.18.188 merged (1.0.105): Save's Picture and File size choices moved from the Save
+  to step to the review page beside Save (`_save_choices`, `save_how_text`). Play's review
+  footer keeps "Play now" without them (the conflict there resolved to Play's), so nothing
+  shows in Play; test_save_choices' three review-page tests are skipped. Merged to keep
+  CleanView.pyw in step for later merges.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2301,6 +2306,20 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   called two men or two women; this makes 4 of them a man and a woman (that NCIS one, The Rookie
   S02E19 and S02E20, The Resident S01E14's kiss Claude called "Man & woman kiss"), and the 8
   others stay (The Resident's real ones among them). `test_couple_label.py`.
+- Picture and File size are chosen beside Save (1.18.188, 2026-12-10; the owner: "should we move
+  the gentle cleanup tick to the save part after a scan is done", "both. and make it plain
+  english what each one does and what it can save", and asked to see a screenshot first). They
+  were cards on the start page's Save to step, which now says only that they're chosen beside
+  Save. The review page's footer has a row above "Saves to": "Picture" (As it is / Gentle
+  clean-up) and "File size" (Regular / Smaller (compressed)), `_save_choices`, and under it two
+  plain lines (`save_how_text`, `save_how_lbl`) worked out for these videos: what the picture
+  choice does, how much longer saving takes and how much bigger the file gets (or that HD
+  videos are kept), and what Smaller saves here ("would save about 436 MB here" while Regular is
+  chosen). `_clean_bytes(picture=, size=)` works out either choice; a change updates the lines
+  and "About ... free there" at once and is saved straight away (`_keep_save_choices`, keys
+  `picture` and `size`, as before). The left list no longer says "· gentle"/"· smaller".
+  Screenshots made on a desktop that's never shown (`tools/hidden_desktop.py`, PrintWindow).
+  `test_save_choices.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

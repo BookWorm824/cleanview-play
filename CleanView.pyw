@@ -1745,23 +1745,25 @@ class App(tk.Tk):
     # are chosen she can start). Drawn pieces are in cvlook.py (1.18.77).
     # A bigger, sharper picture when saving (1.18.178; the owner: "im thinking we have the gentle
     # clean as option 1 and give the ai texture as option 2 with tags saying how long
-    # approximately"): cvupscale, on the Save to step.
+    # approximately"): cvupscale. Beside Save on the review page since 1.18.188 (the owner:
+    # "should we move the gentle cleanup tick to the save part after a scan is done", "both.
+    # and make it plain english what each one does and what it can save"): `_save_choices`.
     # (the AI way, "2 · AI sharper", is built but not offered yet: cvupscale.OFFERED)
-    PICTURE_CHOICES = [("off", "As it is"), ("gentle", "1 · Gentle clean-up")]
+    PICTURE_CHOICES = [("off", "As it is"), ("gentle", "Gentle clean-up")]
     PICTURE_SAID = {
-        "off": "The picture is kept as it is.",
-        "gentle": "Bigger (1080) and smoother: the blocky squares of a DVD copy are smoothed "
-                  "out and faces stay natural, a little soft.",
+        "off": "Picture as it is: kept exactly as it was.",
+        "gentle": "Gentle clean-up: a DVD-quality picture is made bigger (1080) and smoother, "
+                  "so it looks better on a big TV. HD videos are kept as they are.",
     }
     # Smaller files when saving (1.18.186; the owner: "add a compression choice when saving a
     # file ... to save disk space like hand brake does", "yes use regular save and add a
     # compressed option smaller"): engine.SIZES, the picture saved as H.265.
     SIZE_CHOICES = [("regular", "Regular"), ("smaller", "Smaller (compressed)")]
     SIZE_SAID = {
-        "regular": "The usual size. Plays on any PC, TV or phone.",
-        "smaller": "About 40% smaller, and looks about the same. Saving takes a little longer. "
-                   "VLC, phones and most TVs play it; a PC's own video player may need a "
-                   "free add-on from Microsoft (HEVC).",
+        "regular": "Regular: the usual size. Plays on any PC, TV or phone.",
+        "smaller": "Smaller (compressed): about 40% smaller and looks about the same. Saving "
+                   "takes longer. VLC, phones and most TVs play it; a PC's own video player may "
+                   "need a free add-on from Microsoft (HEVC).",
     }
 
     STEPS = [("Movie or episodes", "Choose what to clean. Your original files are never changed."),
@@ -1827,13 +1829,10 @@ class App(tk.Tk):
             if r in cc.NAMES:
                 return cc.name(r)
             return "This PC" if o.get("ai") is None or o["ai"].get() else "Off"
-        sharper = {"gentle": " · gentle", "ai": " · AI sharper"}.get(self._picture_mode(), "")
-        if self._size_mode() == "smaller":
-            sharper += " · smaller"
         if self.outdir:
             p = Path(self.outdir)
-            return (p.name or str(p)) + sharper
-        return "Next to the videos" + sharper
+            return p.name or str(p)
+        return "Next to the videos"
 
     def _show_steps(self):
         rows = getattr(self, "_step_rows", None)
@@ -2556,32 +2555,9 @@ class App(tk.Tk):
                   pad=(16, 7)).pack(side="left")
         self.next_to_btn = look.Pill(brow, "Next to the video", self.use_video_folder,
                                      kind="secondary", size=10, pad=(16, 7))
-        pcard = look.Card(p4)
-        pcard.pack(fill="x", padx=(0, X(4)), pady=(X(12), 0))
-        tk.Label(pcard.body, text="Picture", bg=CARD, fg=INK, font=(HEAD, 11)).pack(anchor="w")
-        self.picture_var = tk.StringVar(value=engine.up.mode_of(saved.get("picture")))
-        look.Segmented(pcard.body, self.PICTURE_CHOICES, self.picture_var,
-                       command=self._picture_changed).pack(anchor="w", pady=(X(8), 0))
-        self.picture_lbl = tk.Label(pcard.body, text="", bg=CARD, fg=MUTED, font=(FONT, 9),
-                                    wraplength=wrap_width(520), justify="left", anchor="w")
-        self.picture_lbl.pack(anchor="w", fill="x", pady=(X(8), 0))
-        self.picture_tag = tk.Label(pcard.body, text="", bg=CARD, fg=INK, font=(FONT, 9, "bold"),
-                                    wraplength=wrap_width(520), justify="left", anchor="w")
-        self.picture_tag.pack(anchor="w", fill="x", pady=(X(2), 0))
-        tk.Label(pcard.body, text="Only DVD-quality videos are changed. HD videos are kept as "
-                 "they are.", bg=CARD, fg=FAINT, font=(FONT, 9), wraplength=wrap_width(520),
-                 justify="left").pack(anchor="w", pady=(X(6), 0))
-        self._picture_changed(save=False)
-        scard = look.Card(p4)
-        scard.pack(fill="x", padx=(0, X(4)), pady=(X(12), 0))
-        tk.Label(scard.body, text="File size", bg=CARD, fg=INK, font=(HEAD, 11)).pack(anchor="w")
-        self.size_var = tk.StringVar(value=engine.size_mode(saved.get("size")))
-        look.Segmented(scard.body, self.SIZE_CHOICES, self.size_var,
-                       command=self._size_changed).pack(anchor="w", pady=(X(8), 0))
-        self.size_lbl = tk.Label(scard.body, text="", bg=CARD, fg=MUTED, font=(FONT, 9),
-                                 wraplength=wrap_width(520), justify="left", anchor="w")
-        self.size_lbl.pack(anchor="w", fill="x", pady=(X(8), 0))
-        self._size_changed(save=False)
+        tk.Label(p4, text="How the picture and the file size are saved is chosen beside "
+                 "Save, once the videos are checked.", bg=BG, fg=FAINT, font=(FONT, 9),
+                 wraplength=wrap_width(520), justify="left").pack(anchor="w", pady=(X(14), 0))
         tk.Label(p4, text="Your original files are never changed.", bg=BG, fg=FAINT,
                  font=(FONT, 9)).pack(anchor="w", pady=(X(14), 0))
         self._live_ticks()
@@ -3061,29 +3037,86 @@ class App(tk.Tk):
                                 self._load_settings().get("size"))
 
     def _size_changed(self, save=True):
-        """Say what the file size choice does (1.18.186)."""
-        lbl = getattr(self, "size_lbl", None)
-        if lbl is None or not lbl.winfo_exists():
-            return
-        lbl.config(text=self.SIZE_SAID.get(self._size_mode(), ""))
+        """The file size choice changed (beside Save, 1.18.188)."""
         if save:
-            self._save_settings()
-        self._show_steps()
+            self._keep_save_choices()
+        self._say_save_how()
+        self._show_space()
 
     def _picture_changed(self, save=True):
-        """Say what the picture choice does and about how long it adds (1.18.178)."""
-        mode = self._picture_mode()
-        lbl, tag = getattr(self, "picture_lbl", None), getattr(self, "picture_tag", None)
-        if lbl is None or not lbl.winfo_exists():
-            return
-        lbl.config(text=self.PICTURE_SAID.get(mode, ""))
-        said = engine.up.tag(mode).capitalize()
-        if mode == "ai" and not engine.up.ready():
-            said = engine.up.NOT_SHIPPED + "."
-        tag.config(text=said, fg=WARN if mode == "ai" and not engine.up.ready() else INK)
-        if save:
-            self._save_settings()
-        self._show_steps()
+        """The picture choice changed (beside Save, 1.18.188)."""
+        self._size_changed(save)
+
+    def _keep_save_choices(self):
+        """Keep the picture and file size choices in the settings now (the review page has
+        none of the start page's boxes for _save_settings)."""
+        try:
+            s = self._load_settings()
+            s.update(picture=self._picture_mode(), size=self._size_mode())
+            APP_DATA.mkdir(parents=True, exist_ok=True)
+            path = APP_DATA / "cleanview_settings.json"
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(s))
+            os.replace(tmp, path)
+        except Exception:
+            pass
+
+    def _save_choices(self, parent):
+        """Beside Save on the review page (1.18.188): the picture and the file size, and in
+        plain words what each does and what it saves for these videos."""
+        self.picture_var = tk.StringVar(value=self._picture_mode())
+        self.size_var = tk.StringVar(value=self._size_mode())
+        row = tk.Frame(parent, bg=BG)
+        row.pack(fill="x")
+        tk.Label(row, text="Picture", bg=BG, fg=INK, font=(HEAD, 10)).pack(side="left")
+        look.Segmented(row, self.PICTURE_CHOICES, self.picture_var, size=9,
+                       command=self._picture_changed).pack(side="left", padx=(self._px(8),
+                                                                              self._px(28)))
+        tk.Label(row, text="File size", bg=BG, fg=INK, font=(HEAD, 10)).pack(side="left")
+        look.Segmented(row, self.SIZE_CHOICES, self.size_var, size=9,
+                       command=self._size_changed).pack(side="left", padx=(self._px(8), 0))
+        self.save_how_lbl = tk.Label(parent, text="", bg=BG, fg=MUTED, font=(FONT, 9),
+                                     justify="left", anchor="w", wraplength=wrap_width(860))
+        self.save_how_lbl.pack(fill="x", pady=(self._px(4), 0))
+        self._say_save_how()
+
+    def save_how_text(self):
+        """What the two choices do, and what they cost or save for these videos."""
+        pic, size = self._picture_mode(), self._size_mode()
+        good = [j for j in self.jobs if j.get("analysis")]
+        vids = [(j["analysis"].get("info") or {}).get("video") or {} for j in good]
+        dvd = [j for j, v in zip(good, vids) if engine.up.wanted(v)]
+        if pic == "gentle" and not dvd:
+            p = ("Gentle clean-up: " + ("this video is" if len(good) == 1 else
+                                        "these videos are") +
+                 " HD already, so the picture is kept as it is.")
+        elif pic == "gentle":
+            more = self._clean_bytes(picture="gentle") - self._clean_bytes(picture="off")
+            secs = sum(j["analysis"].get("duration") or 0 for j in dvd)
+            p = ("Gentle clean-up: the DVD picture is made bigger (1080) and smoother, so it "
+                 "looks better on a big TV.")
+            if secs:
+                p += " Saving takes " + engine.up.tag("gentle", secs)[len("adds "):] + " longer"
+                p += f", and the file is about {fmt_bytes(more)} bigger." if more > 0 else "."
+            if len(dvd) < len(good):
+                p += " The HD ones are kept as they are."
+        else:
+            p = self.PICTURE_SAID["off"]
+        saves = self._clean_bytes(size="regular") - self._clean_bytes(size="smaller")
+        if size == "smaller":
+            s = self.SIZE_SAID["smaller"]
+            if saves > 0:
+                s = s.replace("looks about the same.", f"looks about the same: it saves about "
+                              f"{fmt_bytes(saves)} here.")
+        else:
+            s = self.SIZE_SAID["regular"] + (f" Smaller (compressed) would save about "
+                                             f"{fmt_bytes(saves)} here." if saves > 0 else "")
+        return p + "\n" + s
+
+    def _say_save_how(self):
+        lbl = getattr(self, "save_how_lbl", None)
+        if lbl is not None and lbl.winfo_exists():
+            lbl.config(text=self.save_how_text())
 
     def _remembered_folder(self):
         """The folder she chose to save in, when it's there now (a USB drive may be
@@ -4746,8 +4779,10 @@ class App(tk.Tk):
         good = [j for j in self.jobs if j.get("analysis")]
         return self.outdir or (str(engine.clean_folder(good[0]["video"])) if good else "")
 
-    def _clean_bytes(self):
-        """About how big the clean copies will be, with the scenes ticked now."""
+    def _clean_bytes(self, picture=None, size=None):
+        """About how big the clean copies will be, with the scenes ticked now (and the
+        picture and file size chosen, or the ones given)."""
+        picture, size = picture or self._picture_mode(), size or self._size_mode()
         total = 0
         for j in [j for j in self.jobs if j.get("analysis")]:
             st = j["analysis"]
@@ -4761,12 +4796,12 @@ class App(tk.Tk):
             cut += sum(e - s for s, e in engine.long_mutes(engine._merge(muted)))
             v = (st.get("info") or {}).get("video") or {}
             w, h, remade = v.get("width"), v.get("height"), False
-            if self._picture_mode() != "off" and engine.up.wanted(v):   # made 1080 high
+            if picture != "off" and engine.up.wanted(v):   # made 1080 high
                 w, h = engine.up.size_for(w, h, (v.get("dar") or w / h) * h / w)
                 remade = True
             total += engine.clean_size(j["video"], st.get("duration") or 0, cut, w, h,
                                        remade=remade,
-                                       smaller=self._size_mode() == "smaller" and
+                                       smaller=size == "smaller" and
                                        v.get("codec") not in engine.ALREADY_SMALL)
         return total
 
