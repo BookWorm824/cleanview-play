@@ -55,6 +55,15 @@ class WhatCounts(unittest.TestCase):
         d = dialogue("The curtains were old.", "There was tearing.")
         self.assertEqual(engine.explicit_findings(d), [])
 
+    def test_tearing_of_a_muscle(self):
+        """Her Bones S1E8 report (1.18.193): a calf muscle, said right after "not sexual"."""
+        d = dialogue("Only a prolonged struggle, not sexual activity,",
+                     "would cause the tearing of the medial head",
+                     "of the gastrocnemius muscle", "on the distal portion of the bone...")
+        self.assertEqual(engine.explicit_findings(d), [])
+        d = dialogue("She was sexually assaulted.", "There was tearing of the vaginal wall.")
+        self.assertEqual(engine.explicit_findings(d), [1])
+
 
 class WholeLine(unittest.TestCase):
 

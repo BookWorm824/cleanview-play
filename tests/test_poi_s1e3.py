@@ -87,8 +87,9 @@ class Screwed(unittest.TestCase):
                 self.assertLess(m["e"] - m["s"], 1.2)
 
     def test_screws_and_messing_up_left_alone(self):
-        for text in ("He screwed him up good.", "They screwed it in tight.",
-                     "Hand me the screw you dropped.", "I screwed up.",
+        # "I screwed up" (messed up) is a mild word since 1.18.193 (her Tracker S1 report)
+        for text in ("They screwed it in tight.",
+                     "Hand me the screw you dropped.",
                      "Screw the lid over the jar.", "a titanium screw with a flat head"):
             self.assertEqual(found(text), [], text)
 

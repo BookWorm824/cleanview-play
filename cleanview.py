@@ -568,6 +568,13 @@ def _srt_time(s):
     return int(h) * 3600 + int(m) * 60 + int(sec) + int(ms.ljust(3, "0")[:3]) / 1000
 
 
+# A video's own subtitles can be several WebVTT pieces joined (as streamed), each starting
+# "WEBVTT" / "X-TIMESTAMP-MAP=..." with no blank line after the cue before, so the header was
+# read as part of that cue: "This is a crime scene. WEBVTT X-TIMESTAMP-MAP=LOCAL:00:00..."
+# five times an episode in her Bones S1 report (2026-12-10).
+VTT_HEADER = re.compile(r"(WEBVTT$|WEBVTT\s|X-TIMESTAMP-MAP=)")  # not NOTE: all-capital captions
+
+
 def parse_srt(text):
     cues = []
     for block in re.split(r"\n\s*\n", text.replace("\r", "").strip()):
@@ -580,10 +587,13 @@ def parse_srt(text):
             s, e = _srt_time(a), _srt_time(b.strip().split(" ")[0])
         except (ValueError, IndexError):
             continue
-        body = "\n".join(lines[k + 1:])
+        body = "\n".join(l for l in lines[k + 1:] if not VTT_HEADER.match(l.strip()))
         body = re.sub(r"\{[^}]*\}", "", body)        # ASS styling
         body = re.sub(r"<[^>]+>", "", body)          # <i>, <font>
         body = body.replace("\\N", "\n").strip()
+        if "&" in body:                              # "&amp;", "&#39;" (her Bones S1E8)
+            import html
+            body = html.unescape(body)
         if body:
             cues.append({"s": s, "e": e, "text": body})
     return cues
@@ -641,7 +651,7 @@ def fetch_subtitles(path, info, work, o, log=print, remember_miss=True, again=Fa
         return cues, sub_note, text, why
     dl = work / _lang_file("downloaded.srt")
     miss = work / _lang_file("no_subtitles_online.txt")
-    if dl.exists():
+    if dl.exists() and not other_show(path, (work / _lang_file("downloaded.txt"))):
         text, why = (dl.read_text("utf8", "replace"),
                      (work / _lang_file("downloaded.txt")).read_text("utf8"))
     elif o.get("offline"):            # she chose to clean without (no internet just now)
@@ -1030,24 +1040,91 @@ def _right_one(sub, video):
     return "title" in m
 
 
+# Two shows of the same name (her Tracker S1 report, 2026-12-10: "Tracker_S01E01_Klamath
+# Falls.mp4" got the 2001 show's subtitles, 2-7% lined up, in 8 of 13 episodes; the 2024
+# show's, listed right after them, line up 91%). The site scores the older show higher (it
+# matches "year" when the file has none), and a download that fails or a site limit left the
+# right ones untried. The year of the show whose subtitles lined up is remembered by show name
+# (SHOW_YEARS_FILE), and that show's are tried first for every episode after; and for an
+# episode each year's best comes before a second try of the same show (`subtitle_order`).
+SHOW_YEARS_FILE = "subtitle_show_years.json"
+SHOW_YEAR_FIRST = 10000          # above HI_FIRST: the right show's regular set beats the
+                                 # other show's hearing-impaired one
+
+
+def _show_key(name):
+    return re.sub(r"[^a-z0-9]+", "", str(name or "").lower())
+
+
+def _sub_year(sub):
+    return getattr(sub, "movie_year", None) or getattr(sub, "year", None) or \
+        getattr(sub, "series_year", None)
+
+
+def other_show(path, why_file):
+    """Were the subtitles kept for this episode another show's of the same name than the one
+    remembered for it (SHOW_YEARS_FILE)? Then they're looked up again."""
+    try:
+        why = Path(why_file).read_text("utf8", "replace")
+    except OSError:
+        return False
+    m = re.search(r"\(((?:19|20)\d\d)\)", why)
+    t = guess_title(path)
+    if not m or not t or t[1] is None:
+        return False
+    year = show_years().get(_show_key(t[0]))
+    return bool(year) and year != int(m.group(1))
+
+
+def show_years():
+    try:
+        d = json.loads((ai.APP_DATA / SHOW_YEARS_FILE).read_text("utf8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_show_year(show, why):
+    """After an episode's subtitles lined up: the show's year, from where they came from
+    ("hearing-impaired subtitles (2024) downloaded from opensubtitles")."""
+    m = re.search(r"\(((?:19|20)\d\d)\)", why or "")
+    key = _show_key(show)
+    if not m or not key:
+        return
+    d = show_years()
+    if d.get(key) == int(m.group(1)):
+        return
+    d[key] = int(m.group(1))
+    try:
+        ai.APP_DATA.mkdir(parents=True, exist_ok=True)
+        (ai.APP_DATA / SHOW_YEARS_FILE).write_text(json.dumps(d, indent=1), encoding="utf8")
+    except OSError:
+        pass
+
+
 def hi_first_score(sub, video, **kwargs):
     """The site's score, with a hearing-impaired set for the right one put ahead of every
-    regular set."""
+    regular set, and the show remembered for this name ahead of another of the same name."""
     import subliminal
     score = subliminal.compute_score(sub, video, **kwargs)
     if getattr(sub, "hearing_impaired", False) and _right_one(sub, video):
         score += HI_FIRST
+    if hasattr(video, "series") and not getattr(video, "year", None):
+        year = show_years().get(_show_key(video.series))
+        if year and _sub_year(sub) == year:
+            score += SHOW_YEAR_FIRST
     return score
 
 
-def subtitle_order(subs, score):
+def subtitle_order(subs, score, episode=False):
     """The order to try subtitles in: the best one of each movie (name and year) first,
-    hearing-impaired first, so a remake's can't hide the right ones; then the rest."""
+    hearing-impaired first, so a remake's can't hide the right ones; then the rest. For an
+    episode, the best of each show (its year) first, whatever each site calls it."""
     ranked = sorted(subs, key=lambda s: (-score(s), not getattr(s, "hearing_impaired", False)))
     first, rest, seen = [], [], set()
     for s in ranked:
-        key = (getattr(s, "movie_name", None) or getattr(s, "title", None),
-               getattr(s, "movie_year", None) or getattr(s, "year", None))
+        key = (_sub_year(s),) if episode else (
+            getattr(s, "movie_name", None) or getattr(s, "title", None), _sub_year(s))
         (rest if key in seen else first).append(s)
         seen.add(key)
     return first + rest
@@ -1061,6 +1138,9 @@ def subtitle_order(subs, score):
 NEIGHBOURS = [(0, 1), (0, -1), (0, 2), (0, -2), (-1, 0), (1, 0)]     # (season, episode) steps
 OWN_TRIES_FOR_EPISODES = 3      # its own other subtitles first, then the neighbours'
 NEIGHBOUR_LOOKUP = "looked at neighbouring episodes and seasons too (1.18.59)"
+# Tried again once with each show of the name first (1.18.193), so her Tracker episodes
+# scanned before get the 2024 show's subtitles on a scan again.
+SHOW_YEAR_LOOKUP = "tried each show of that name (1.18.193)"
 
 
 SPECIAL_NEIGHBOURS = [1, -1, 2, -2]      # a special: the next season's special first ("S2"
@@ -1182,7 +1262,7 @@ def other_subtitles(path, log=print, tries=SUB_TRIES):
     episode = t[1] is not None and t[2] is not None
     own = min(tries, OWN_TRIES_FOR_EPISODES) if episode else tries
     tried = set()
-    for sub in subtitle_order(subs, lambda s: hi_first_score(s, video))[:own]:
+    for sub in subtitle_order(subs, lambda s: hi_first_score(s, video), episode)[:own]:
         tried.add(_special_key(sub))
         try:
             subliminal.download_subtitles([sub])
@@ -6001,6 +6081,15 @@ TEARING = re.compile(r"\btearing\b(?!\W+(?:up|down|off|apart|at|into|through|awa
 # ... with one of these within about 30 words before it or 10 after
 TEARING_NEAR = re.compile(r"\b(sexual(?:ly)?|assault(?:ed)?|raped?|rapist|vaginal|anal|rectal|"
                           r"genitals?|penetrat(?:ion|ed)|intercourse|molested|violated)\b", re.I)
+# ... but not tearing of a muscle, ligament or other part named within the next 10 words (her
+# Bones S1E8 report, 1.18.193: "Only a prolonged struggle, not sexual activity, / would cause
+# the tearing of the medial head / of the gastrocnemius muscle", a calf muscle)
+TEARING_NOT = re.compile(r"\b(muscles?|ligaments?|tendons?|cartilage|meniscus|rotator|cuff|"
+                         r"gastrocnemius|hamstrings?|quadriceps|biceps|triceps|achilles|acl|mcl|"
+                         r"labrum|retina|aorta|artery|arteries|vein|veins|valve|spleen|liver|"
+                         r"lung|lungs|bowel|intestines?|stomach|scalp|ear|earlobe|lip|tissue of "
+                         r"the (?:arm|leg|shoulder|knee|hand|foot)|knee|shoulder|elbow|wrist|"
+                         r"ankle|skin on (?:his|her|the) (?:hands?|knuckles|arms?|knees?))\b", re.I)
 EXPLICIT_WHY = "explicit detail in a finding: always removed with sexual references ticked"
 
 
@@ -6017,6 +6106,8 @@ def explicit_findings(lines):
             continue
         before = " ".join(x["text"] for x in lines[max(0, i - 6):i]) + " " + t[:m.start()]
         after = t[m.end():] + " " + " ".join(x["text"] for x in lines[i + 1:i + 4])
+        if TEARING_NOT.search(" ".join(after.split()[:10])):
+            continue
         if TEARING_NEAR.search(" ".join(before.split()[-30:])) or \
                 TEARING_NEAR.search(" ".join(after.split()[:10])):
             out.append(i)
@@ -6214,6 +6305,31 @@ def heard_bare_god(asr, mutes):
                     "at": k, "word": cl.mask(asr[k]["t"]), "raw": asr[k]["n"],
                     "ctx": " ".join(asr[i]["t"] for i in range(max(0, k - 6), k))})
     return out
+
+
+# A word heard well after the last line of the subtitles is over the end credits or the
+# studio's logo (her The Rookie S1E11-E20 report, 1.18.193: a "damn" heard 38-43 s after the
+# last line in 9 of 10 episodes, the same sound each time, muted in 8). Offered unticked.
+END_CREDITS_GAP = 20.0
+# ... and only in the video's last minutes, with the subtitles running nearly to them: a
+# two-part cartoon's subtitles covered only its first half here (Puppy Dog Pals).
+END_CREDITS_TAIL = 180.0
+
+
+def over_end_credits(mutes, cues, dur=None):
+    """Marks words heard (not in the subtitles) END_CREDITS_GAP after the subtitles end, in
+    the last END_CREDITS_TAIL seconds of a video `dur` long."""
+    if not cues:
+        return 0
+    last = max(c["e"] for c in cues)
+    if dur and last < dur - END_CREDITS_TAIL:
+        return 0
+    n = 0
+    for m in mutes:
+        if m.get("src") == "audio" and m["s"] > last + END_CREDITS_GAP:
+            m["keep"], m["after_end"] = True, round(m["s"] - last)
+            n += 1
+    return n
 
 
 def subtitle_word_there(mutes, mapping, sw, sn, asr_n, names=()):
@@ -6765,11 +6881,12 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
             tried = work / _lang_file("other_subtitles_tried.txt")   # once per video, not every run
             others = ()
             try:                        # tried before 1.18.59: once more, with the neighbours
-                tried_before = NEIGHBOUR_LOOKUP in tried.read_text("utf8", "replace")
+                tried_before = SHOW_YEAR_LOOKUP in tried.read_text("utf8", "replace")
             except OSError:
                 tried_before = False
             if not tried_before and not o.get("offline"):
-                tried.write_text(f"{why}\n{NEIGHBOUR_LOOKUP}\n", encoding="utf8")
+                tried.write_text(f"{why}\n{NEIGHBOUR_LOOKUP}\n{SHOW_YEAR_LOOKUP}\n",
+                                 encoding="utf8")
 
                 def others():
                     say(at("lang", 0.5), "Trying other subtitles…")
@@ -6786,6 +6903,9 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
             if synced:
                 cues = synced
                 sub_note = f"{why} and matched to the sound ({frac:.0%} of words lined up)"
+                t_ = guess_title(path)
+                if t_ and t_[1] is not None:
+                    remember_show_year(t_[0], why)
             else:
                 lang_notes.append(f"Subtitles were found online but didn't match this video "
                                   f"({frac:.0%} of words lined up), so they weren't used.")
@@ -6809,6 +6929,7 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
         mapping = cl.align(sn, asr_n) if asr_n else [None] * len(sn)
         names = {k for k in range(len(sw)) if name_in_subtitles(sw, sw_cue, cues, k)}
         subtitle_word_there(mutes, mapping, sw, sn, asr_n, names)
+        over_end_credits(mutes, cues, dur)
         added, used = 0, set()
         where = sub_word_where(sw_cue, cues)
         found = [(i, j, cat) for i, j, cat in cl.find_language(sn, cats, mine)

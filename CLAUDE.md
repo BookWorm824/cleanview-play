@@ -219,6 +219,11 @@ touch", then "keeping clean view as a save program only add a play now feature f
   isn't. Wording only; nothing is scanned again. And 1.18.192 (still 1.0.106): a regular dentist
   visit stays (a little blood on teeth, gums or cotton isn't "blood", `LOOK["gore"]`); a lot of
   blood at a dentist's is Medical (`MEDICAL_ASK`); the numbing shot is still a medical needle.
+  And 1.18.193 (still 1.0.106): the year of a show that shares its name with another is
+  remembered for its subtitles (`subtitle_show_years.json` in Play's own APP_DATA), the gore
+  checklist's bone and skeleton items, muscle or organ tearing isn't an explicit finding, WebVTT
+  headers dropped, "scr*wed up" meaning messed up. A word heard only over the end credits is
+  `keep` (`after_end`): Play's review starts it unticked with its note, so it isn't muted.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2416,6 +2421,37 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   dentist's numbing shot is still a medical needle (the needle check, `LOOK["drugs"]`, as
   before). A vet's checkup was never Medical (only operating, wounds, needles).
   `test_medical.TheDentist`.
+- Her reports on the desktop (1.18.193, 2026-12-10; 11 refined reports: Bones S1, NCIS: New
+  York S1E1-7, Tracker S1, The Rookie S1E11-20, The Resident S1 and S2; the owner: "go through
+  them", then "Yes, build them"). Read by helpers, each find checked against its dialogue here.
+  Tracker's episodes got the 2001 show's subtitles in 8 of 13 (2-7% lined up, so none used; the
+  2024 show's line up 91%): the site scores the older show higher (its "year" matches a file
+  with no year). The year of the show whose subtitles lined up is kept by show name
+  (`SHOW_YEARS_FILE`, `remember_show_year`, from `why`'s "(2024)"; `show_years`), and
+  `hi_first_score` puts that show's first (`SHOW_YEAR_FIRST`, above `HI_FIRST`) when the file
+  has no year; `subtitle_order(episode=True)` tries each year's best before a second of the
+  same; kept subtitles of the other show are looked up again (`other_show`), and every episode
+  tried before is tried once more (`SHOW_YEAR_LOOKUP` in other_subtitles_tried.txt). Bones: 22
+  skeletons on the lab table were cut as "Gore · bone showing" (all unticked by her): the gore
+  checklist says "bone sticking out of a wound or flesh", and "a clean skeleton, skull or bare
+  bones (no flesh or blood on them)" is a non-gore item after index 6, so `GORE_INSIDE`
+  (`GORE_SEEN[2:7]`) still holds the same five. "...would cause the tearing of the medial head
+  / of the gastrocnemius muscle" was muted as an explicit finding: not with a muscle, ligament,
+  organ... in the next 10 words (`TEARING_NOT`; the only past line here it changes). Her copy's
+  WebVTT pieces joined into the subtitles ("This is a crime scene. WEBVTT X-TIMESTAMP-MAP=...")
+  are dropped (`VTT_HEADER`; not NOTE, which all-capital captions use) and "&amp;" is unescaped
+  (`parse_srt`). The Rookie: a "d***" heard ~40 s after the last line, over the end credits, was
+  muted in 9 of 10 episodes: a word heard (not in the subtitles) over `END_CREDITS_GAP` (20 s)
+  after the subtitles end, when they run to within `END_CREDITS_TAIL` (180 s) of the end, is
+  offered unticked (`over_end_credits`, `m["after_end"]`, the review page's `END_CREDITS_NOTE`,
+  and the final review is told). In the 366 past scans with subtitles here only a two-part
+  cartoon's half-length subtitles came near it (hence the tail). "screwed": she ticked it herself
+  three times in Tracker and "Sully screwed up" went through: `MILD_SLANG` has "screw(ed/s/ing)
+  (it/that/this/him...) up" and "screwup(s)", not a face, courage or paper screwed up, nor
+  screwed up into/onto; and "screwed <someone's/his...> <x>" mutes just "screwed", not with a
+  face, a lid, a bolt... or in/on/down after. In the past reviews here 56 lines are newly muted,
+  all "messed up". For CleanListen, CleanRead and CleanStream: the screw phrases.
+  `test_reports_dec10.py`, `test_tracker_subtitles.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

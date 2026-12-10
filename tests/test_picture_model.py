@@ -150,9 +150,12 @@ class GoreChecklist(unittest.TestCase):
         L = ai.gore_level
         self.assertEqual(L({"visible": ["blood", "open surgery with the inside of the body "
                                                  "showing"]}), "gore")
-        for inside in ("organs or entrails", "brain", "bone showing",
+        for inside in ("organs or entrails", "brain", "bone sticking out of a wound or flesh",
                        "a severed or mangled body part"):
             self.assertEqual(L({"visible": [inside]}), "gore", inside)
+        # her Bones S1 report (1.18.193): a skeleton on the lab table isn't gore
+        self.assertEqual(L({"visible": ["a clean skeleton, skull or bare bones (no flesh or "
+                                        "blood on them)"]}), "none")
         self.assertEqual(L({"visible": ["blood"]}), "graphic")
         self.assertEqual(L({"visible": ["a bloody wound or cut", "stitches or a closed scar"]}),
                          "graphic")

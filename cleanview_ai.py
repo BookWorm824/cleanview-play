@@ -1030,8 +1030,13 @@ def grab_frames(ffmpeg, path, times, run, lift=False):
 
 # What the gore checklist offers; the inside of a body is Gore, blood alone Graphic, the
 # rest nothing (VidAngel's levels: crime-scene blood is Graphic, insides on the outside Gore).
+# A clean skeleton, skull or bare bones isn't gore (1.18.193, 2026-12-10; her Bones S1 report:
+# 22 scenes "gore seen - bone showing" of skeletons on the lab table, all unticked by her): only
+# bone sticking out of flesh or a wound is.
 GORE_SEEN = ["blood", "a bloody wound or cut", "open surgery with the inside of the body showing",
-             "organs or entrails", "brain", "bone showing", "a severed or mangled body part",
+             "organs or entrails", "brain", "bone sticking out of a wound or flesh",
+             "a severed or mangled body part",
+             "a clean skeleton, skull or bare bones (no flesh or blood on them)",
              "a bruise, rash or red mark", "stitches or a closed scar", "none of these"]
 GORE_INSIDE = set(GORE_SEEN[2:7])
 GORE_BLOOD = set(GORE_SEEN[:2])
@@ -1114,7 +1119,9 @@ LOOK = {
              "there: " + "; ".join(GORE_SEEN) + ". Surgery where the body is opened up counts "
              "as \"open surgery with the inside of the body showing\" even if it is mostly "
              "blood and drapes. A stump where a limb was cut off counts as \"a severed or "
-             "mangled body part\". A bruise, rash or red skin is not blood. Not blood either: a "
+             "mangled body part\". A skeleton, a skull or bones laid out in a lab or found "
+             "dry, with no flesh or blood on them, is \"a clean skeleton, skull or bare "
+             "bones\", not bone sticking out. A bruise, rash or red skin is not blood. Not blood either: a "
              "dark red object, raw meat being cut or cooked (a butcher chopping meat, a "
              "kitchen, a deli counter). At a dentist's, a little blood on the teeth, gums or "
              "cotton is not \"blood\": tick it there only when there is a lot of blood. "

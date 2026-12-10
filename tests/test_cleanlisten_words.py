@@ -73,7 +73,8 @@ CV_ONLY = {"thank god", "thank the lord", "praise the lord"}   # CleanView mutes
 # CleanListen 1.17.37 had it, the same day
 # "pussy" always muted (the owner, 2026-11-16: "leave all words except pussy. take that word
 # out") waited here until CleanListen 1.17.52 had it, the same day
-WAITING_ON_CLEANLISTEN = set()
+# "screwed up" (messed up) is a mild word here since 1.18.193 (her Tracker S1 report)
+WAITING_ON_CLEANLISTEN = {"He screwed him up good.", "I screwed up the order", "I screwed up."}
 # CleanListen mutes these too, but by where its sentences end (darn_oath's `breaks`), which
 # this check doesn't give it; CleanView, without sentence ends here, goes by the next word
 SAME_WITH_SENTENCE_ENDS = {"Darn her! She took it.", "Darn her. She took it."}

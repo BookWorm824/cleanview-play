@@ -927,6 +927,9 @@ def candidates(st, with_review=False):
         heard = HEARD.get(m.get("src", ""), "")
         if m.get("sub"):
             heard += f", where the subtitles have '{m['sub']}'"
+        if m.get("after_end"):          # over the end credits (1.18.193)
+            heard += (f", heard {m['after_end']} s after the last line of dialogue, over the "
+                      "end credits: most likely music or a logo's sound, not said")
         out.append(f"{i} word {_t(m['s'])} [{m.get('cat', '')}{heard}] "
                    f"\"{m.get('raw') or m['word']}\" "
                    f"after: \"{m.get('ctx', '')}\"; currently "

@@ -229,7 +229,8 @@ class GoreNotDescribed(unittest.TestCase):
     def test_described_gore_still_cut(self):
         for see, visible in (
                 ("A person lying on the ground with blood on their face", ["blood"]),
-                ("A skeleton under a tree, bone showing", ["bone showing"]),
+                ("A leg wound with the bone sticking out",
+                 ["bone sticking out of a wound or flesh"]),
                 ("A man's head busted open, red liquid on the rocks", ["blood"])):
             c = self.look(see, visible)
             self.assertNotIn("unclear", c["verdict"], see)

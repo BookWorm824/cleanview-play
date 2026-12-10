@@ -31,7 +31,8 @@ class Order(unittest.TestCase):
 
     def test_tried_again_once_for_videos_tried_before(self):
         src = inspect.getsource(engine.analyze)
-        self.assertIn("NEIGHBOUR_LOOKUP in tried.read_text", src)
+        self.assertIn("SHOW_YEAR_LOOKUP in tried.read_text", src)   # once more in 1.18.193
+        self.assertIn("{NEIGHBOUR_LOOKUP}", src)
 
 
 @unittest.skipUnless(HAVE_FINDER, "the subtitle finder isn't installed")

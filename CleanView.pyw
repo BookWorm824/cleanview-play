@@ -253,6 +253,10 @@ def _star(tok):
     return lead + engine.cl.mask(core) + tail if core else tok
 
 
+# A word heard over the end credits (1.18.193): offered unticked with this note.
+END_CREDITS_NOTE = "Maybe not said: heard over the end credits, after the talking ends"
+
+
 # Words are never written out on her screen (1.18.170, 2026-11-25; the owner, of an AI note that
 # said to mute just the word and wrote it in full: "I NEVER want to see the words spelled out!!
 # the whole point is not see it"). Every word on the lists is starred in whatever the window
@@ -5815,6 +5819,9 @@ class App(tk.Tk):
             tk.Label(row, text=f"Maybe misheard: the subtitles have “{hide_words(m['sub'])}” "
                      "here", bg=rbg, fg=MUTED, font=(FONT, 8), wraplength=wrap_width(220),
                      justify="left").pack(side="right", padx=4)
+        elif m.get("after_end") and not note:     # over the end credits (1.18.193)
+            tk.Label(row, text=END_CREDITS_NOTE, bg=rbg, fg=MUTED, font=(FONT, 8),
+                     wraplength=wrap_width(220), justify="left").pack(side="right", padx=4)
         line = tk.Text(row, wrap="word", width=20, height=1, font=(FONT, 10), bg=rbg,
                        fg=MUTED, relief="flat", borderwidth=0, highlightthickness=0,
                        cursor="arrow")

@@ -567,6 +567,21 @@ MILD_SLANG = [re.compile(p) for p in (
     r"batter(y|ies)|covers?|door|frame|thing|lock|jar|bottle|pipe|ends?|back|two|other|"
     r"wires?|board)\b)[a-z']+\b(?! (in|into|on|onto|back|down|together|tight|tightly|up|off|"
     r"out|shut|to)\b)",
+    # "screwed up" (messed up) and "screwed" someone (her Tracker S1 report, 1.18.193: she
+    # ticked "he screwed Sun's family" and "screwed" twice herself, and "Sully screwed up"
+    # went through). Not a face screwed up ("screwed up her eyes"), courage ("screwed up his
+    # courage"), paper screwed up into a ball, or something screwed up onto the wall.
+    r"(screw|screws|screwed|screwing|screwin) ((it|that|this|things|everything|something|"
+    r"stuff|them|him|her|me|us|you|everything|my life|your life|his life|her life) )?up\b"
+    r"(?! (" + SCREW_FACE + r"|(his|her|their|my|your|its|the) (" + SCREW_FACE + r"|courage|"
+    r"nerve|resolve)|courage|into|in a|onto|on the|tight|tighter|the (paper|note|letter|page|"
+    r"wrapper|bag|napkin|tissue|envelope))\b)",
+    r"screwups?\b",
+    r"(screws|screwed|screwing)(?= (his|her|their|my|your|our|[a-z]+'s) (?!(" + SCREW_FACE +
+    r"|lids?|caps?|tops?|bulbs?|bolts?|nuts?|screws?|hinges?|pieces?|panels?|plates?|handles?|"
+    r"knobs?|legs?|shelf|shelves|hooks?|lens|nozzle|hose|filter|covers?|door|frame|lock|jar|"
+    r"bottle|pipe|wires?|board|courage|nerve)\b)[a-z']+\b(?! (in|into|on|onto|back|down|"
+    r"together|tight|tightly|off|out|shut|to)\b))",      # just "screwed" muted
 )]
 
 

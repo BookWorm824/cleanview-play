@@ -383,7 +383,7 @@ class MoreOfTheSame(unittest.TestCase):
         self.assertEqual(found("lesbos", ["slurs"]), [("lesbos", "slurs")])
 
     def test_everyday_uses_left_alone(self):
-        for text in ("The shelf is screwed to the wall", "I screwed up the order",
+        for text in ("The shelf is screwed to the wall", "She screwed up her eyes",
                      "The lid was screwed on tight", "a rack of lamb", "the spice rack",
                      "The cock crowed at dawn", "Cock the gun", "a cock and bull story",
                      "Throw it in the junk pile", "Your package arrived",
