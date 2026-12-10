@@ -1043,7 +1043,10 @@ RUDE = [r"stupid(er|est)?", r"stupidity", r"dumb(er|est)?", r"dumbo", r"idiots?"
         r"skeevy",       # creepy (from Swearing, 1.18.150)
         # Pollyanna (1.18.172; the maid's names for the child): "Miss Smarty-Pants", "Miss Goody
         # Two-Shoes", "little Miss Know-It-All", "Old Blabbermouth Tarbell" (hyphens dropped)
-        r"smartypants", r"goodytwoshoes", r"knowitalls?", r"blabbermouths?"]
+        r"smartypants", r"goodytwoshoes", r"knowitalls?", r"blabbermouths?",
+        # Gummi Bears' name-calling (1.18.186; the owner: "Thorough + words"): "you puny
+        # pipsqueak page", "puny one"; in the 263,486 past lines here every one is an insult
+        r"pipsqueaks?", r"puny"]
 RUDE_PHRASES = [("shut", "up"), ("shut", "your", "mouth"), ("shut", "your", "trap"),
                 ("shut", "your", "face"), ("shut", "it"), ("shut", "your", "pie", "hole"),
                 ("shut", "your", "piehole"), ("shut", "your", "cake", "hole"),
@@ -1056,7 +1059,12 @@ RUDE_PHRASES = [("shut", "up"), ("shut", "your", "mouth"), ("shut", "your", "tra
                 ("smarty", "pants"), ("goody", "two", "shoes"), ("goody", "twoshoes"),
                 ("miss", "know", "it", "all"), ("mister", "know", "it", "all"),
                 ("mr", "know", "it", "all"), ("little", "know", "it", "all"),
-                ("blabber", "mouth")]
+                ("blabber", "mouth"),
+                # 1.18.186 (Gummi Bears): "Make your wish, Pip Squeak", "So, fat one, you would
+                # eat gifts left for me!", "You've had enough, shrimp" only after you/little (not
+                # kung pao shrimp, shrimp puffs), "Small fry.", "Come on, you big bully."
+                ("pip", "squeak"), ("pip", "squeaks"), ("fat", "one"), ("small", "fry"),
+                ("you", "shrimp"), ("little", "shrimp"), ("you", "big", "bully")]
 # "sucks" for "is bad": mild words since 1.18.163 (with `suck_swear` and `SUCK_SLANG`)
 SUCK_PHRASES = [("you", "suck"), ("it", "sucks"), ("this", "sucks"), ("that", "sucks"),
                 ("suck", "it"), ("sucks", "to", "be", "you")]

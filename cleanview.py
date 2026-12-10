@@ -5737,6 +5737,7 @@ def find_lines(lines, o, have_ai, progress=None, cancel=None, genders=None, clau
     if not by_list or not lines:
         return [], ""
     found, how = {}, "word lists"
+    offered = {}                # found only by the conversation checks: offered unticked
     if not wanted:
         pass
     elif claude_found is not None:
@@ -5757,7 +5758,9 @@ def find_lines(lines, o, have_ai, progress=None, cancel=None, genders=None, clau
             how += " and the AI helper"
     elif have_ai:
         talk = "sexref" in wanted        # sexual talk is looked for a conversation at a time too
-        share = 0.75 if talk else 1.0
+        checks = any(k in wanted for k in (*ai.TALK_TOPICS, *ai.TALK_LINE_KINDS))
+        share = 0.45 if checks else 0.75 if talk else 1.0
+        sex_end = share + (0.15 if talk and checks else 0.25 if talk else 0)
         try:
             found = ai.classify_dialogue(
                 lines, wanted, progress and (lambda f, n="": progress(share * f, n)), cancel,
@@ -5770,11 +5773,25 @@ def find_lines(lines, o, have_ai, progress=None, cancel=None, genders=None, clau
         if talk:
             try:
                 for i in ai.sexual_talk(lines, progress and (
-                        lambda f, n="": progress(share + (1 - share) * f, n)), cancel):
+                        lambda f, n="": progress(share + (sex_end - share) * f, n)), cancel):
                     # a line with a listed word stays "just the word" (her choice, 1.18.41):
                     # "I got tree branches poking my boobs"
                     if not LINE_WORDS["sexref"].search(lines[i]["text"]):
                         found.setdefault(i, set()).add("sexref")
+            except KeyboardInterrupt:
+                raise
+            except Exception:
+                pass
+        if checks:
+            def case_stretch(kind, text):
+                return kind == "sexref" and not o.get("forensic") and \
+                    case_talk_only(text, {"sexref"})
+            try:
+                for i, ks in ai.talk_check(lines, wanted, progress and (
+                        lambda f, n="": progress(sex_end + (1 - sex_end) * f, n)), cancel,
+                        skip_stretch=case_stretch).items():
+                    if i not in found:
+                        offered[i] = ks
             except KeyboardInterrupt:
                 raise
             except Exception:
@@ -5793,6 +5810,9 @@ def find_lines(lines, o, have_ai, progress=None, cancel=None, genders=None, clau
     for k in WHOLE_CONVERSATIONS:
         if k in wanted:
             fill_conversations(found, lines, k)
+    offered = {i: ks for i, ks in offered.items() if i not in found}
+    for i, ks in offered.items():
+        found[i] = set(ks)
     out = []
     for i in sorted(found):
         l = lines[i]
@@ -5806,6 +5826,9 @@ def find_lines(lines, o, have_ai, progress=None, cancel=None, genders=None, clau
                     "mute": True, "idx": i})
         if i in explicit:               # the whole line, never just a word of it
             out[-1]["explicit"] = True
+        elif i in offered:              # "hint": shown beside the line on the review page
+            out[-1]["mute"] = False
+            out[-1]["why"] = out[-1]["hint"] = TALK_UNTICKED
         elif not o.get("forensic") and case_talk_only(l["text"], found[i], listed.get(i, {})):
             out[-1]["mute"] = False
             out[-1]["why"] = CASE_TALK_UNTICKED
@@ -5822,6 +5845,10 @@ def find_lines(lines, o, have_ai, progress=None, cancel=None, genders=None, clau
 # offered unticked: it may still hold innuendo, which she can tick.
 CASE_TALK_UNTICKED = ("case talk (rape, sexual assault...) and you're not removing coroner "
                       "talk, so only muted if you tick it")
+# What only the AI helper's conversation checks found (ai.talk_check, 1.18.186; the owner:
+# "Offer them unticked"): about half of it fair in the test, so she decides.
+TALK_UNTICKED = ("found when the AI helper read the whole conversation, so only muted if you "
+                 "tick it")
 
 
 def case_talk_only(text, kinds, listed=None):
@@ -7044,13 +7071,53 @@ ENCODERS = [
                   "-pix_fmt", "yuv420p"]),
     ("libx264", ["-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]),
 ]
+# Smaller files (1.18.186, 2026-12-10; the owner: "is it possible to add a compression choice
+# when saving a file on clean view to save disk space like hand brake does", "it would only be
+# available on save which only i use", then "yes use regular save and add a compressed option
+# smaller"). The picture is saved as H.265 (HEVC), which keeps about the same look in about 60%
+# of the space: 30 s of a DVD-sized Gummi Bears clip was 14.2 MB the usual way (libx264 crf 21)
+# and 8.7 MB as H.265 (crf 23), about 650 against 400 MB an episode. The graphics card's H.265
+# encoder first, the processor's (libx265, slower) last. Windows' own Media Player needs
+# Microsoft's HEVC extension to play these (VLC, phones and most TVs play them as they are).
+SIZES = ("regular", "smaller")
+SMALL_ENCODERS = [
+    ("hevc_nvenc", ["-preset", "p5", "-rc", "vbr", "-cq", "27", "-b:v", "0",
+                    "-pix_fmt", "yuv420p"]),
+    ("hevc_qsv", ["-global_quality", "26", "-preset", "medium", "-pix_fmt", "nv12"]),
+    ("hevc_amf", ["-quality", "quality", "-rc", "cqp", "-qp_i", "25", "-qp_p", "27",
+                  "-pix_fmt", "yuv420p"]),
+    ("libx265", ["-preset", "fast", "-crf", "24", "-pix_fmt", "yuv420p",
+                 "-x265-params", "log-level=error"]),
+]
+# with the gentle clean-up's bigger picture: about 2.5 Mbit/s, up to 4 (it's 4 and 6 as H.264)
+SMALL_BIG_RATE = 2_500_000
+SMALL_BIG_ARGS = {
+    "hevc_nvenc": ["-preset", "p5", "-rc", "vbr", "-cq", "27", "-b:v", "2500k", "-maxrate", "4M",
+                   "-bufsize", "8M", "-pix_fmt", "yuv420p"],
+    "hevc_qsv": ["-preset", "medium", "-b:v", "2500k", "-maxrate", "4M", "-bufsize", "8M",
+                 "-pix_fmt", "nv12"],
+    "hevc_amf": ["-quality", "quality", "-rc", "vbr_peak", "-b:v", "2500k", "-maxrate", "4M",
+                 "-bufsize", "8M", "-pix_fmt", "yuv420p"],
+    "libx265": ["-preset", "fast", "-crf", "24", "-maxrate", "4M", "-bufsize", "8M",
+                "-pix_fmt", "yuv420p", "-x265-params", "log-level=error"],
+}
+SMALL_NAMES = {n for n, _ in SMALL_ENCODERS}
+SMALLER_SHARE = 0.6               # of the usual way's size, for the room needed
+ALREADY_SMALL = ("hevc", "av1")   # already saved the small way: only made again when cut
 
 
-def clean_size(video, duration, cut_secs=0.0, width=None, height=None, remade=False):
+def size_mode(v):
+    """The size choice, "regular" unless it's "smaller"."""
+    return "smaller" if v == "smaller" else "regular"
+
+
+def clean_size(video, duration, cut_secs=0.0, width=None, height=None, remade=False,
+               smaller=False):
     """About how many bytes the clean copy of `video` takes (the tester, 2026-11-07: the drive
     filled up while saving). Without cuts the picture is copied, so it's the original's size;
     with cuts it's made again at a set quality, which can come out bigger than a small,
-    squeezed original (about 0.07 bits a pixel, 24 frames a second)."""
+    squeezed original (about 0.07 bits a pixel, 24 frames a second). smaller: saved the
+    smaller way (SIZES), about SMALLER_SHARE of that."""
     try:
         size = os.path.getsize(video)
     except OSError:
@@ -7058,9 +7125,11 @@ def clean_size(video, duration, cut_secs=0.0, width=None, height=None, remade=Fa
     keep = max(0.0, 1.0 - cut_secs / duration) if duration else 1.0
     est = size * keep
     if remade and duration:           # a bigger picture, saved at its own rate (1.18.178)
-        est = up.BIG_RATE / 8 * duration * keep
-    elif cut_secs > 0 and duration:
+        est = (SMALL_BIG_RATE if smaller else up.BIG_RATE) / 8 * duration * keep
+    elif (cut_secs > 0 or smaller) and duration:
         est = max(est, (width or 1280) * (height or 720) * 24 * 0.07 / 8 * duration * keep)
+        if smaller:
+            est *= SMALLER_SHARE
     return int(est)
 
 
@@ -7092,17 +7161,18 @@ def save_trouble(err):
     return None
 
 
-def working_encoders():
+def working_encoders(smaller=False):
     """Hardware video encoders that actually work on this PC, fastest first;
-    libx264 (always works, slower) last."""
+    libx264 (always works, slower) last. smaller: the H.265 ones (SMALL_ENCODERS)."""
+    kinds = SMALL_ENCODERS if smaller else ENCODERS
     ok = []
-    for name, args in ENCODERS[:-1]:
+    for name, args in kinds[:-1]:
         r = cl.run([cl._tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i",
                     "color=c=black:s=320x240:d=0.3", "-c:v", name, *args, "-f", "null", "-"],
                    capture_output=True)
         if r.returncode == 0:
             ok.append((name, args))
-    return ok + [ENCODERS[-1]]
+    return ok + [kinds[-1]]
 
 
 # ffmpeg won't read more than 100 terms added up in a row in one expression: the 101st
@@ -7537,10 +7607,11 @@ def early_starts(mutes):
 
 
 def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, encoders=None,
-           lines=None, words=None, quiet=None, blurs=None, picture="off"):
+           lines=None, words=None, quiet=None, blurs=None, picture="off", size="regular"):
     """Write the clean copy. cuts: list of {"s","e"} (default: scenes with cut=True).
     lines: dialogue lines to mute (default: lines with mute=True). picture: "off", "gentle"
-    or "ai" (a bigger, sharper picture for a DVD-quality video: cvupscale, 1.18.178)."""
+    or "ai" (a bigger, sharper picture for a DVD-quality video: cvupscale, 1.18.178).
+    size: "regular" or "smaller" (the picture saved as H.265: SMALL_ENCODERS, 1.18.186)."""
     work = Path(workdir)
     st = json.loads((work / "analysis.json").read_text())
     cl.use_language((st.get("opts") or {}).get("language"))
@@ -7598,6 +7669,13 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     if scene_mute_rs:
         mute_rs = _merge(list(mute_rs) + scene_mute_rs)
     reencode = bool(cut_rs) or bool(blur_vf) or bool(gentle_vf)
+    # smaller: made again as H.265, unless it's H.265 (or AV1) already and nothing else
+    # changes the picture (it would only lose quality)
+    small = size_mode(size) == "smaller"
+    small_kept = small and not reencode and v.get("codec") in ALREADY_SMALL
+    if small_kept:
+        small = False
+    reencode = reencode or small
     mp4 = reencode or src.suffix.lower() in (".mp4", ".m4v", ".mov")
     # a clean copy cleaned again keeps its name, and replaces itself (only once the new one is
     # done: it's written as .partial first); the original is never written to
@@ -7628,9 +7706,14 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     if a["bit_rate"]:
         abr = str(min(max(a["bit_rate"], 128000), 640000 if a["channels"] > 2 else 320000))
 
-    encs = (encoders or working_encoders()) if reencode else [("copy", [])]
+    if small and encoders and not all(n in SMALL_NAMES for n, _ in encoders):
+        encoders = None               # (the usual ones were checked: check the H.265 ones)
+    elif not small and encoders and any(n in SMALL_NAMES for n, _ in encoders):
+        encoders = None
+    encs = (encoders or working_encoders(small)) if reencode else [("copy", [])]
     if gentle_vf:                     # the bigger picture at its own rate (1.18.178)
-        encs = [(n, up.big_args(n, a)) for n, a in encs]
+        encs = [(n, list(SMALL_BIG_ARGS.get(n, a)) if small else up.big_args(n, a))
+                for n, a in encs]
     expected = max(1.0, dur - sum(e - s for s, e in cut_rs))
     tmp = dst.with_name(dst.stem + ".partial" + dst.suffix)
 
@@ -7673,6 +7756,8 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
                     "-ac", str(ch if ch in (1, 2) else 2)]
         if reencode:
             cmd += [fopt("v"), str(work / "vfilter.txt"), "-c:v", vname, *vargs, "-fps_mode", "vfr"]
+            if vname in SMALL_NAMES:      # so Apple's and Windows' players know it's H.265
+                cmd += ["-tag:v", "hvc1"]
         else:
             cmd += ["-c:v", "copy"]
             if mp4 and info["video"]["codec"] == "hevc":
@@ -7849,6 +7934,11 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
                    "clean copy has no subtitle track.")
     if sharp_note:
         rep.append(sharp_note)
+    if small:
+        rep.append("Saved the smaller way (H.265), to take less room on the drive.")
+    elif small_kept:
+        rep.append("The picture was already saved the small way (H.265), so it was kept as "
+                   "it is.")
     rep += [plain_ai(n) for n in video_notes(st)]
     if info.get("audio_tracks", 1) > 1:
         rep.append("Only the main soundtrack was kept (other languages and commentary "

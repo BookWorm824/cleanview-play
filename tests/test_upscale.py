@@ -236,8 +236,10 @@ class ChosenWhenSaving(unittest.TestCase):
         win = types.SimpleNamespace(
             jobs=[{"video": "a.mp4", "work": "w", "analysis": {"x": 1}, "cuts": []}],
             outdir="out", cancel_flag=False, run=0, _save_failures=[], started=[],
-            q=types.SimpleNamespace(put=lambda m: None), picture_var=self.Box(choice))
+            q=types.SimpleNamespace(put=lambda m: None), picture_var=self.Box(choice),
+            size_var=self.Box("regular"))
         win._picture_mode = test_ui.ui.App._picture_mode.__get__(win)
+        win._size_mode = test_ui.ui.App._size_mode.__get__(win)
         mock.patch.object(up, "OFFERED", up.MODES).start()     # (as when the AI is offered)
         self.addCleanup(mock.patch.stopall)
         win.show_working = lambda *a: None
@@ -256,7 +258,7 @@ class ChosenWhenSaving(unittest.TestCase):
         with mock.patch.object(ui.engine, "render",
                                lambda *a, **k: asked.append(k["picture"]) or {"out": "x"}), \
                 mock.patch.object(ui.engine, "working_encoders",   # (no encoder is tried)
-                                  lambda: [engine.ENCODERS[-1]]):
+                                  lambda *a: [engine.ENCODERS[-1]]):
             t = threading.Thread(target=ui.App._render_now, args=(win, 0))
             t.start()
             t.join(10)

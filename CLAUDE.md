@@ -190,6 +190,12 @@ touch", then "keeping clean view as a save program only add a play now feature f
   people"): Qwen 3.5 9b looks at the pictures, and the old picture models are deleted once it
   has answered (`ai.remove_old_pictures`, skipped for a model another CleanView install here
   still asks for first; tests keep `CLEANVIEW_KEEP_OLD_MODELS=1` in support.py).
+  CleanView 1.18.186 merged (1.0.103): Qwen 3.5 reads the dialogue too (`TEXT_MODELS`, qwen3:8b
+  the fallback), `talk_check` reads each conversation (lines only it found offered unticked),
+  new name-calling rude words. Its "File size" choice is on the Save to step, which Play never
+  shows (Play saves nothing). Tests never reach the real Ollama now (support.py's
+  `CLEANVIEW_OLLAMA` goes nowhere unless `CLEANVIEW_TEST_OLLAMA=1`, after her yes: this PC
+  blue-screened 2026-12-09 with Qwen 3.5 on the graphics card).
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2229,6 +2235,53 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   APP_DATA\old_models_removed.txt. Tests talk to the real Ollama here, so `support.py` sets
   `CLEANVIEW_KEEP_OLD_MODELS` and none is ever removed by them. Going back to an old model now
   means downloading it again. Play makes the same switch (told). `test_old_models_removed.py`.
+- Qwen 3.5 reads the dialogue, and reads each conversation (1.18.186, 2026-12-10; the owner:
+  "can training improve that number", "can we change the wording for 3.5", "Yes, test it", "Fix
+  it, test again", "Offer them unticked", "can we make it better still", "Thorough + words").
+  Measured on 8 episodes Claude had read (Bones, The Closer, The Rookie, The Resident, Castle,
+  The Lincoln Lawyer, Person of Interest, Gummi Bears: 289 lines Claude muted for the dialogue
+  filters ticked), the AI on this PC caught 12 (qwen3:8b and Qwen 3.5 alike). Now:
+  `ai.TEXT_MODELS` starts with "qwen3.5:9b" (already there for the pictures: nothing more to
+  download, no switching models on the card; qwen3:8b the fallback); `classify_dialogue` no
+  longer says three times to flag only what it's sure of ("Flag every line that fits", jokes
+  and innuendo included; its second question still checks each): 18. `ai.talk_check` (from
+  `find_lines`, the AI on this PC only, after `sexual_talk`) reads each conversation
+  (`conversations()`): where talk about an affair or about sex starts and ends
+  (`TALK_TOPICS`, for casual/sexref; "only the lines that are themselves about it, usually one
+  to four"; the quote must be in that stretch; the stretch asked again on its own; with
+  coroner talk off a case-talk stretch is skipped, `case_talk_only`), then each line kind on its
+  own (`TALK_LINE_KINDS`: sexref, crude, bullying, flirt; asked together, Qwen 3.5 found none
+  of Gummi Bears' name-calling, one at a time 6 of 17), each line then asked again with the
+  dialogue around it. All together: 100 of the 289, with 99 lines Claude didn't mute (about
+  half fair, the rest of an affair conversation; half not: a detective's questions around it,
+  medical talk as crude), so a line only these checks find is offered unticked
+  (`TALK_UNTICKED`, its `why` and `hint`). About 2 minutes more an episode on this PC.
+  Every answer is capped (`chat(most=)`, Ollama's `num_predict`; 300 for a conversation, 20
+  for a yes/no): a question past its timeout keeps the model writing on the graphics card, and
+  two of the test's ran 15 and 27 minutes. The PC blue-screened once during the tests (0x116,
+  08:33). Rude words (Gummi Bears' name-calling, every one an insult in the 263,486 past lines
+  here): pipsqueak(s), puny, and the phrases "pip squeak(s)", "fat one", "small fry", "you/little
+  shrimp" (not kung pao shrimp, shrimp puffs), "you big bully". Not tried on a whole scan or her
+  laptop. To go back: drop "qwen3.5:9b" from `TEXT_MODELS`, or skip `talk_check` in
+  `find_lines`. For CleanListen, CleanRead and CleanStream: the words. `test_talk_check.py`.
+  Also in 1.18.186, a smaller file when saving (the owner: "is it possible to add a compression
+  choice when saving a file on clean view to save disk space like hand brake does", "it would
+  only be available on save which only i use", shown stills of the gentle clean-up at three
+  sizes, then "yes use regular save and add a compressed option smaller"). The Save to step has
+  "File size": Regular / Smaller (compressed) (her wording, `SIZE_CHOICES`, `SIZE_SAID`; saved as `size` in the settings,
+  not in `DEFAULTS`, so a saved scan still counts; read when Save is pressed, `_save_size`, as
+  the picture choice is); the left list says "· smaller". `render(size="smaller")` makes the
+  picture again as H.265 (`engine.SMALL_ENCODERS`: hevc_nvenc cq 27, hevc_qsv, hevc_amf,
+  libx265 fast crf 24 last; `working_encoders(smaller=True)`; usual encoders passed in are
+  swapped for these), tagged hvc1 in the .mp4; with the gentle clean-up at about 2.5 Mbit/s, up
+  to 4 (`SMALL_BIG_ARGS`). A video that's H.265 or AV1 already and has nothing else changing its
+  picture is copied (`ALREADY_SMALL`, "already saved the small way"). The report says "Saved
+  the smaller way (H.265)". The room needed counts it at `SMALLER_SHARE` (0.6). Measured on a
+  30 s DVD-sized Gummi Bears clip (shown to her as stills): 14.2 MB the usual way, 8.7 MB as
+  H.265 (crf 23, medium; the shipped setting is crf 24, fast, not measured on a real episode).
+  Windows' own Media Player needs Microsoft's HEVC add-on for these (said on the page); VLC,
+  phones and most TVs play them. The graphics cards' H.265 encoders weren't tried here (the
+  card was in use); libx265 was. `test_smaller.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

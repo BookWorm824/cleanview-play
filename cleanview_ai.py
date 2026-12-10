@@ -71,11 +71,15 @@ OLLAMA = os.environ.get("CLEANVIEW_OLLAMA", "http://127.0.0.1:11434")
 # (18), false "blood" cut 100/146 (132), real blood 10/24 sure and 12 unclear (offered unticked;
 # instruct 16 sure, 4 dropped), 2.5 s a scene here (11 s, while a save ran). Its thinking is
 # turned off by think=False, as instruct's. An Ollama too old for it, or a failed download,
-# keeps the older ones (ensure_ai tries each in turn). The dialogue stays with qwen3:8b: on 25
-# missed lines from her reports Qwen 3.5 caught 2 (qwen3:8b none), not worth a second change.
+# keeps the older ones (ensure_ai tries each in turn).
+# Qwen 3.5 reads the dialogue too since 1.18.186 (2026-12-10; the owner: "Qwen 3.5 for dialogue",
+# then of the tests "Thorough + words"). On 8 episodes Claude had read (289 lines it muted) the
+# reader as it was caught 12 with qwen3:8b and 12 with Qwen 3.5; with the new wording and the
+# conversation checks (talk_check) Qwen 3.5 caught 100. One model for both means nothing more
+# to download and no switching between models on the graphics card. qwen3:8b stays the fallback.
 VISION_MODELS = [m for m in (os.environ.get("CLEANVIEW_VISION_MODEL"), "qwen3.5:9b",
                              "qwen3-vl:8b-instruct", "qwen3-vl:8b", "qwen2.5vl:7b") if m]  # pictures
-TEXT_MODELS = [m for m in (os.environ.get("CLEANVIEW_TEXT_MODEL"), "qwen3:8b",
+TEXT_MODELS = [m for m in (os.environ.get("CLEANVIEW_TEXT_MODEL"), "qwen3.5:9b", "qwen3:8b",
                            "qwen2.5:7b") if m]               # reads the dialogue
 VISION_MODEL, TEXT_MODEL = VISION_MODELS[0], TEXT_MODELS[0]
 MODEL = VISION_MODEL
@@ -945,13 +949,17 @@ def _save_answer(key, answer):
         pass
 
 
-def chat(prompt, images=None, schema=None, timeout=300, model=None):
+def chat(prompt, images=None, schema=None, timeout=300, model=None, most=None):
     """One question to the AI helper on this PC. The same question gets the same answer as
     last time (kept in ai_answers): a stopped or cancelled run picks up where it left off
     instead of asking everything again, and the same episode comes out the same each run
     (the owner, 2026-11-09, after CleanRead did the same in CleanListen 1.17.15: "Yes, add
     it"). Only an identical question counts: same model, words, stills, answer form and
-    settings. Answers that went wrong are never kept."""
+    settings. Answers that went wrong are never kept.
+
+    most: the longest answer, in tokens (1.18.186). A question cut off by its timeout keeps
+    the model writing on the graphics card: two of Qwen 3.5's answers ran on for 15 and 27
+    minutes in a test, so the questions whose answers are short say so."""
     if not images:                    # a question about dialogue: say what language it's in
         prompt += cvlang.reader_note(cvlang.LANG)
     msg = {"role": "user", "content": prompt}
@@ -960,6 +968,8 @@ def chat(prompt, images=None, schema=None, timeout=300, model=None):
     model = model or (VISION_MODEL if images else TEXT_MODEL)
     payload = {"model": model, "messages": [msg], "stream": False,
                "options": {"temperature": 0, "num_ctx": NUM_CTX}}
+    if most:
+        payload["options"]["num_predict"] = int(most)
     if schema:
         payload["format"] = schema
     key = _answer_key(payload)
@@ -1488,7 +1498,12 @@ def classify_dialogue(lines, wanted, progress=None, cancel=None, chunk=25, overl
 
     Small local models guess a lot, so a line only counts when (1) the model
     quotes the exact words in that line that fit, and (2) a second, one-line
-    question about just that line agrees."""
+    question about just that line agrees.
+
+    1.18.186: told three times to flag only what it was sure of ("Most lines are ordinary and
+    must NOT be flagged", "only if it clearly fits", "If you are not sure, do not flag it"),
+    Qwen 3.5 caught 12 of the 289 lines Claude muted in 8 episodes; asked to flag every line
+    that fits, jokes and innuendo included, 18 (the second question still checks each)."""
     if not lines or not wanted:
         return {}
     genders = genders or [{}] * len(lines)
@@ -1518,16 +1533,18 @@ def classify_dialogue(lines, wanted, progress=None, cancel=None, chunk=25, overl
         counted(progress, 0.7 * n / len(starts), a + 1, a + len(part), len(lines), "lines")
         listing = "\n".join(f"{i + 1}: {_tag(l, genders[a + i])}{l['text']}"
                              for i, l in enumerate(part))
-        prompt = ("You help a family decide which lines of TV or movie dialogue to mute. Most "
-                  "lines are ordinary and must NOT be flagged. Where known, a line starts with "
+        prompt = ("You help a family decide which lines of TV or movie dialogue to mute. "
+                  "Where known, a line starts with "
                   "who is speaking (a name, or 'Speaker 3' when the same voice speaks again) and "
                   "whether it sounds like a man, woman or child (these can be wrong); also use "
                   "names, he/she and who is talking to whom. Here are numbered lines in "
                   "order:\n\n" + listing + who_here(people, listing) +
-                  "\n\nFlag a line only if it clearly fits one of "
+                  "\n\nFlag every line that fits one of "
                   "these:\n" + defs + "\n\nFor each flagged line give its number, the type, and "
-                  "the exact words from that line that fit (copied word for word). If you are "
-                  "not sure, do not flag it. Most of the time the list is empty. Answer in JSON "
+                  "the exact words from that line that fit (copied word for word). "
+                  "Include jokes, innuendo and double meanings when the lines around them show "
+                  "what is meant. Lines that only look like a match at a glance are not flagged; "
+                  "if no line fits, the list is empty. Answer in JSON "
                   'like {"flags": [{"line": 3, "type": "sexref", "words": "..."}]}.')
         try:
             res = chat(prompt, schema=schema, timeout=300)
@@ -2279,6 +2296,180 @@ def sexual_talk(lines, progress=None, cancel=None):
                 found.add(i)
         except Exception:
             continue
+    if progress:
+        progress(1.0)
+    return found
+
+
+# The conversation checks (1.18.186, 2026-12-10; the owner: "can training improve that number",
+# "can we change the wording for 3.5", "Yes, test it", "Fix it, test again", "can we make it
+# better still", "Offer them unticked", "Thorough + words"). Claude mutes whole affair and
+# prostitution conversations and one-line innuendo that the line-by-line reader misses. Each
+# conversation (conversations()) is asked:
+#  - where talk about an affair or about sex starts and ends, with a quote that must be in that
+#    stretch, then that stretch alone is asked again (TALK_TOPICS);
+#  - for each line kind on its own (TALK_LINE_KINDS: asked together, Qwen 3.5 found none of
+#    Gummi Bears' name-calling; asked one at a time, 6 of 17), which lines are that kind, each
+#    then asked again with the dialogue around it.
+# On 8 episodes Claude had read, with the new wording, Qwen 3.5 caught 100 of the 289 lines Claude
+# muted (12 before) and flagged 99 Claude didn't, about half of them fair (the rest of an affair
+# conversation) and half not (a detective's questions around it, medical talk as crude); about
+# 2 minutes more an episode on this PC. So what only these checks find is offered unticked.
+# Every answer is capped (`most`).
+TALK_TOPICS = {
+    "casual": ("affair", "an affair, cheating on a husband, wife or partner, a one-night stand, "
+               "hooking up, sleeping around, or someone's lover outside a marriage or "
+               "relationship. NOT: ordinary dating, a married couple together, a boyfriend or "
+               "girlfriend only mentioned, police asking where someone was"),
+    "sexref": ("sex", "prostitutes, call girls or escorts, paying for sex, someone's sex life, "
+               "sexual jokes or innuendo going back and forth. NOT: ordinary romance, a kiss, "
+               "a doctor's or coroner's findings, police or detectives talking about a crime "
+               "(rape, assault, DNA, evidence, a body) with no sexual joke and nobody's sex life "
+               "described"),
+}
+TALK_LINE_KINDS = {"sexref": "sexual", "crude": "crude", "bullying": "bullying",
+                   "flirt": "flirting"}
+TALK_STRETCH_MOST = 3          # stretches taken from one conversation's answer
+TALK_LINES_MOST = 8            # lines taken from one conversation's answer
+_YES_FITS = {"type": "object", "properties": {"fits": {"type": "boolean"}}, "required": ["fits"]}
+
+
+def _talk_stretches(lines, kinds, convs, skip_stretch, tick, cancel):
+    names = {TALK_TOPICS[k][0]: k for k in kinds}
+    schema = {"type": "object", "properties": {"talks": {"type": "array", "items": {
+        "type": "object", "properties": {
+            "about": {"type": "string", "enum": sorted(names)},
+            "from": {"type": "integer"}, "to": {"type": "integer"},
+            "words": {"type": "string"}},
+        "required": ["about", "from", "to", "words"]}}}, "required": ["talks"]}
+    defs = "\n".join(f"- {TALK_TOPICS[k][0]}: {TALK_TOPICS[k][1]}" for k in kinds)
+    found = {}
+    for conv in convs:
+        if cancel and cancel():
+            raise KeyboardInterrupt
+        tick()
+        listing = "\n".join(f"{k + 1}: {lines[i]['text']}" for k, i in enumerate(conv))
+        prompt = ("Here is one conversation from a TV show or movie, as numbered lines:\n\n" +
+                  listing + "\n\nTopics:\n" + defs + "\n\nIs any part of it about one of "
+                  "these topics? For each such part give the topic, the number of the line where "
+                  "that talk starts and the line where it ends, and copy a few words word for "
+                  "word from one line that shows it. If no part is, talks is empty. Give only "
+                  "the lines that are themselves about it, usually one to four, not the whole "
+                  "conversation or the questions and answers around it. Answer in JSON.")
+        try:
+            a = chat(prompt, schema=schema, timeout=120, most=300)
+        except Exception:
+            continue
+        for t in (a.get("talks") or [])[:TALK_STRETCH_MOST]:
+            kind = names.get(str(t.get("about", "")).strip().lower())
+            if not kind:
+                continue
+            try:
+                f, e = int(t.get("from")) - 1, int(t.get("to")) - 1
+            except (TypeError, ValueError):
+                continue
+            f, e = max(0, min(f, e)), min(len(conv) - 1, max(f, e))
+            words = _letters(str(t.get("words", "")))
+            said = _letters(" ".join(lines[conv[k]]["text"] for k in range(f, e + 1)))
+            if len(words) < 3 or words not in said:
+                continue                  # its quote isn't in that stretch: a guess
+            stretch = " / ".join(lines[conv[k]]["text"] for k in range(f, e + 1))
+            if skip_stretch and skip_stretch(kind, stretch):
+                continue
+            q = (f'Dialogue: "{stretch}"\n\nIs this talk about {TALK_TOPICS[kind][1]}? Answer '
+                 "false unless it clearly is.")
+            try:
+                if chat(q, schema=_YES_FITS, timeout=60, most=20).get("fits") is True:
+                    for k in range(f, e + 1):
+                        found.setdefault(conv[k], set()).add(kind)
+            except Exception:
+                continue
+    return found
+
+
+def _talk_lines(lines, kind, convs, tick, cancel):
+    name = TALK_LINE_KINDS[kind]
+    what = (f"- sexual: a line that {LINE_TYPES[kind]}" if kind == "sexref" else
+            f"- {name}: {LINE_TYPES[kind]}")
+    schema = {"type": "object", "properties": {"lines": {"type": "array", "items": {
+        "type": "object", "properties": {
+            "kind": {"type": "string", "enum": [name]},
+            "line": {"type": "integer"}, "words": {"type": "string"}},
+        "required": ["kind", "line", "words"]}}}, "required": ["lines"]}
+    cands = set()
+    for conv in convs:
+        if cancel and cancel():
+            raise KeyboardInterrupt
+        tick()
+        listing = "\n".join(f"{k + 1}: {lines[i]['text']}" for k, i in enumerate(conv))
+        prompt = ("Here is one conversation from a TV show or movie, as numbered lines:\n\n" +
+                  listing + "\n\nKinds of line a family wants to know about:\n" + what +
+                  "\n\nUse the whole conversation to understand each line: count jokes, innuendo "
+                  "and double meanings when the lines around them show what is meant. List each "
+                  "line that is one of these kinds, with the kind, its number and a few of its "
+                  "words copied word for word. If none is, lines is empty. Answer in JSON.")
+        try:
+            a = chat(prompt, schema=schema, timeout=120, most=300)
+        except Exception:
+            continue
+        for t in (a.get("lines") or [])[:TALK_LINES_MOST]:
+            try:
+                k = int(t.get("line")) - 1
+            except (TypeError, ValueError):
+                continue
+            words = _letters(str(t.get("words", "")))
+            if not (0 <= k < len(conv)) or len(words) < 3:
+                continue
+            near = [conv[j] for j in range(max(0, k - 2), min(len(conv), k + 3))
+                    if words in _letters(lines[conv[j]]["text"])]
+            if near:                       # its words are really there: not a guess
+                cands.add(near[0])
+    found = set()
+    meaning = ("a sexual reference: it talks about sex or sexual body parts, or makes a sexual "
+               "joke, innuendo or double meaning that is sexual in this context"
+               if kind == "sexref" else f"{name}: it " + LINE_TYPES[kind].split(": ", 1)[-1])
+    for i in sorted(cands):
+        if cancel and cancel():
+            raise KeyboardInterrupt
+        before = " / ".join(l["text"] for l in lines[max(0, i - 6):i])
+        after = " / ".join(l["text"] for l in lines[i + 1:i + 3])
+        q = (f"Dialogue just before: {before or '(none)'}\n"
+             f'Line: "{lines[i]["text"]}"\n'
+             f"Dialogue just after: {after or '(none)'}\n\n"
+             f"Is the line in quotes {meaning}? Use the dialogue around it to understand it. "
+             "Answer false if it doesn't fit.")
+        try:
+            if chat(q, schema=_YES_FITS, timeout=60, most=20).get("fits") is True:
+                found.add(i)
+        except Exception:
+            continue
+    return found
+
+
+def talk_check(lines, wanted, progress=None, cancel=None, skip_stretch=None):
+    """The conversation checks (see TALK_TOPICS): {line: set(kinds)} for the wanted kinds.
+    skip_stretch(kind, text): True for a stretch not to count (case talk with coroner talk
+    off)."""
+    convs = conversations(lines) if lines else []
+    topics = [k for k in TALK_TOPICS if k in wanted]
+    kinds = [k for k in TALK_LINE_KINDS if k in wanted and k in LINE_TYPES]
+    rounds = (1 if topics else 0) + len(kinds)
+    if not convs or not rounds:
+        return {}
+    done = [0]
+    total = rounds * len(convs)
+
+    def tick():
+        done[0] += 1
+        counted(progress, done[0] / total, done[0], done[0], total, "conversations")
+
+    found = {}
+    if topics:
+        for i, ks in _talk_stretches(lines, topics, convs, skip_stretch, tick, cancel).items():
+            found.setdefault(i, set()).update(ks)
+    for kind in kinds:
+        for i in _talk_lines(lines, kind, convs, tick, cancel):
+            found.setdefault(i, set()).add(kind)
     if progress:
         progress(1.0)
     return found

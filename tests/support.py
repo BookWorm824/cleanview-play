@@ -27,8 +27,17 @@ os.environ.pop("CLEANVIEW_RESUME", None)
 # at its own little server; anything else goes nowhere.
 NO_INBOX = "http://127.0.0.1:9/exec"
 os.environ["CLEANVIEW_INBOX"] = NO_INBOX
-# Never take an AI model off this PC (1.18.185): the tests talk to the real Ollama here.
+# Never take an AI model off this PC (1.18.185).
 os.environ["CLEANVIEW_KEEP_OLD_MODELS"] = "1"
+# Never reach the real Ollama (2026-12-10: a test whose AI questions weren't all stand-ins
+# loaded Qwen 3.5 on the graphics card while CleanListen was testing on it; this PC
+# blue-screens with two models on the card). Ollama's address goes nowhere and Ollama isn't
+# found to be started, so a question without a stand-in fails quickly instead. Only with
+# CLEANVIEW_TEST_OLLAMA=1 (and her yes first) do tests use the real one.
+if os.environ.get("CLEANVIEW_TEST_OLLAMA") != "1":
+    os.environ["CLEANVIEW_OLLAMA"] = "http://127.0.0.1:9"
+    os.environ["PATH"] = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep)
+                                         if "ollama" not in p.lower())
 # "Is there internet?" (Start cleaning asks): yes, without trying. A test that wants no
 # internet sets it to "0".
 os.environ["CLEANVIEW_ONLINE"] = "1"

@@ -1753,6 +1753,16 @@ class App(tk.Tk):
         "gentle": "Bigger (1080) and smoother: the blocky squares of a DVD copy are smoothed "
                   "out and faces stay natural, a little soft.",
     }
+    # Smaller files when saving (1.18.186; the owner: "add a compression choice when saving a
+    # file ... to save disk space like hand brake does", "yes use regular save and add a
+    # compressed option smaller"): engine.SIZES, the picture saved as H.265.
+    SIZE_CHOICES = [("regular", "Regular"), ("smaller", "Smaller (compressed)")]
+    SIZE_SAID = {
+        "regular": "The usual size. Plays on any PC, TV or phone.",
+        "smaller": "About 40% smaller, and looks about the same. Saving takes a little longer. "
+                   "VLC, phones and most TVs play it; a PC's own video player may need a "
+                   "free add-on from Microsoft (HEVC).",
+    }
 
     STEPS = [("Movie or episodes", "Choose what to clean. Your original files are never changed."),
              ("What to remove", "Swear words are muted automatically. Everything else is listed "
@@ -1818,6 +1828,8 @@ class App(tk.Tk):
                 return cc.name(r)
             return "This PC" if o.get("ai") is None or o["ai"].get() else "Off"
         sharper = {"gentle": " · gentle", "ai": " · AI sharper"}.get(self._picture_mode(), "")
+        if self._size_mode() == "smaller":
+            sharper += " · smaller"
         if self.outdir:
             p = Path(self.outdir)
             return (p.name or str(p)) + sharper
@@ -2560,6 +2572,16 @@ class App(tk.Tk):
                  "they are.", bg=CARD, fg=FAINT, font=(FONT, 9), wraplength=wrap_width(520),
                  justify="left").pack(anchor="w", pady=(X(6), 0))
         self._picture_changed(save=False)
+        scard = look.Card(p4)
+        scard.pack(fill="x", padx=(0, X(4)), pady=(X(12), 0))
+        tk.Label(scard.body, text="File size", bg=CARD, fg=INK, font=(HEAD, 11)).pack(anchor="w")
+        self.size_var = tk.StringVar(value=engine.size_mode(saved.get("size")))
+        look.Segmented(scard.body, self.SIZE_CHOICES, self.size_var,
+                       command=self._size_changed).pack(anchor="w", pady=(X(8), 0))
+        self.size_lbl = tk.Label(scard.body, text="", bg=CARD, fg=MUTED, font=(FONT, 9),
+                                 wraplength=wrap_width(520), justify="left", anchor="w")
+        self.size_lbl.pack(anchor="w", fill="x", pady=(X(8), 0))
+        self._size_changed(save=False)
         tk.Label(p4, text="Your original files are never changed.", bg=BG, fg=FAINT,
                  font=(FONT, 9)).pack(anchor="w", pady=(X(14), 0))
         self._live_ticks()
@@ -2913,6 +2935,7 @@ class App(tk.Tk):
             keep.update(open_sections=sorted(getattr(self, "_open_sections", ()) or ()))
             keep.update(save_to=getattr(self, "save_to", None))
             keep.update(picture=self._picture_mode())
+            keep.update(size=self._size_mode())
             keep.update(theme=getattr(self, "theme", "light"))
             keep.update(sharpen=getattr(self, "sharpen", "off"))
             keep.update(live_words=self._live_words_on())
@@ -3031,6 +3054,21 @@ class App(tk.Tk):
         v = getattr(self, "picture_var", None)
         return engine.up.offered(v.get() if v is not None else
                                  self._load_settings().get("picture"))
+
+    def _size_mode(self):
+        v = getattr(self, "size_var", None)
+        return engine.size_mode(v.get() if v is not None else
+                                self._load_settings().get("size"))
+
+    def _size_changed(self, save=True):
+        """Say what the file size choice does (1.18.186)."""
+        lbl = getattr(self, "size_lbl", None)
+        if lbl is None or not lbl.winfo_exists():
+            return
+        lbl.config(text=self.SIZE_SAID.get(self._size_mode(), ""))
+        if save:
+            self._save_settings()
+        self._show_steps()
 
     def _picture_changed(self, save=True):
         """Say what the picture choice does and about how long it adds (1.18.178)."""
@@ -3902,10 +3940,11 @@ class App(tk.Tk):
             # the picture choice as it was when Save was pressed (this runs in the background,
             # which mustn't read the window's own boxes; 1.18.178)
             picture = getattr(self, "_save_picture", "off")
+            size = getattr(self, "_save_size", "regular")
             encs = None
-            if any(j["cuts"] for j in todo) or picture != "off":
+            if any(j["cuts"] for j in todo) or picture != "off" or size == "smaller":
                 put(("progress", 0.0, "Checking the fastest way to save video…", ""))
-                encs = engine.working_encoders()
+                encs = engine.working_encoders(size == "smaller")
             results, failed = [], []
             self._save_failures = []
             for k, j in enumerate(todo):
@@ -3916,7 +3955,7 @@ class App(tk.Tk):
                     results.append(engine.render(
                         j["work"], self.outdir, j["cuts"], encoders=encs, lines=j.get("lines", []),
                         words=j.get("words"), quiet=j.get("quiet"), blurs=j.get("blurs"),
-                        picture=picture,
+                        picture=picture, size=size,
                         progress=lambda f, m, k=k: put(("progress", (k + f) / len(todo), m, "")),
                         log=lambda m: None, cancel=stopped))
                     put(("job", k, "done"))
@@ -4726,7 +4765,9 @@ class App(tk.Tk):
                 w, h = engine.up.size_for(w, h, (v.get("dar") or w / h) * h / w)
                 remade = True
             total += engine.clean_size(j["video"], st.get("duration") or 0, cut, w, h,
-                                       remade=remade)
+                                       remade=remade,
+                                       smaller=self._size_mode() == "smaller" and
+                                       v.get("codec") not in engine.ALREADY_SMALL)
         return total
 
     def _show_space(self):
@@ -6490,6 +6531,7 @@ class App(tk.Tk):
     def save(self):
         self.cancel_flag = False
         self._save_picture = self._picture_mode()   # read here, on the window's own thread
+        self._save_size = self._size_mode()
         todo = [j["video"] for j in self.jobs if j["analysis"]]
         self.show_working("Saving the clean cop" + ("ies…" if len(todo) > 1 else "y…"), todo)
         self._start_work(self._render_thread)
