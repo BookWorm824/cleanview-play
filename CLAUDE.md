@@ -205,6 +205,12 @@ touch", then "keeping clean view as a save program only add a play now feature f
   footer keeps "Play now" without them (the conflict there resolved to Play's), so nothing
   shows in Play; test_save_choices' three review-page tests are skipped. Merged to keep
   CleanView.pyw in step for later merges.
+  CleanView 1.18.189 merged too (still 1.0.105, unreleased then): hearing-impaired subtitles
+  first (`hi_first_score`, `hearing_impaired_instead`, `HI_LINES_UP`) and voices from the
+  subtitles' speaker labels (`voices_from_labels`) work in Play's scans. Its "Copy without
+  cleaning…" card is on the Save to step, which Play never shows (`render(copy_only=)` unused);
+  its box titles say "CleanView"; the render conflict kept Play's "CleanView report" heading;
+  `test_copy_only.test_button_to_page` is skipped.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2320,6 +2326,53 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `picture` and `size`, as before). The left list no longer says "· gentle"/"· smaller".
   Screenshots made on a desktop that's never shown (`tools/hidden_desktop.py`, PrintWindow).
   `test_save_choices.py`.
+- A copy without cleaning (1.18.189, 2026-12-10; the owner: "what if someone wants to convert to
+  the h265 withouut scanning and also gentle clean", then "lets build just a save and gentle
+  cleanup button"). Step 4 has a card "Just want it smaller, or a cleaner picture?" with "Copy
+  without cleaning…" (`copy_without_cleaning`): each chosen video's work folder is made in the
+  background (`engine.copy_work`: APP_DATA\copies\<hash>, analysis.json with `probe`'s info,
+  its own subtitles for the copy's subtitle track, nothing to clean), then the copy page
+  (`show_copy`, page "copy"): the videos, the same Picture and File size row and plain lines as
+  beside Save (`_save_choices`), where it saves, "Save copy"/"Save copies" (`_save_copy`: As it
+  is with Regular says to choose one; the room check) and "◀ Back" to step 4. Saving is the
+  usual save (`save`, "Saving the copy…"); `render(copy_only=True)` (from the job's "copy")
+  names it "<name> (smaller)", "(cleaned up)" or "(cleaned up, smaller)", writes no report,
+  and refuses with a plain reason when nothing would change (`COPY_SAME_HD`: HD with the
+  gentle clean-up and Regular; `COPY_SAME_SMALL`: already H.265). The done page for copies is
+  `_copies_done` ("Start over"). Like a clean copy it keeps the main soundtrack only. Not seen
+  on her screen; screenshots made out of sight. `test_copy_only.py`.
+- Hearing-impaired subtitles first (1.18.189, 2026-12-10; the owner: "can you find the hearing
+  imppaired subtitles for when a movie starts scanning", "instead of regular"). Two parts:
+  downloads (`hi_first_score`, used for the first download and `subtitle_order`): the site's
+  own score used to win over the hearing-impaired preference, so a regular set for the same
+  release or the very file came first; now a hearing-impaired set for the right movie or
+  episode (`_right_one`: its name, or show, season and episode) is always first, one for
+  another movie isn't. And the video's own: 333 of the 396 scans here used the video's own
+  subtitles or an .srt beside it, nearly always without sound descriptions; when they don't
+  look hearing-impaired (`looks_hearing_impaired`: 3% of lines with [sounds], (sounds) or a
+  NAME:), hearing-impaired ones are looked up online too while it listens
+  (`hearing_impaired_instead`, kept as hearing_impaired.srt/.txt in the work folder, a "none"
+  remembered, an error not) and used instead when they line up `HI_LINES_UP` (60%) after
+  being re-timed to what was heard (`sync_cues`); the note says so. On real lookups here
+  Pollyanna (1960), Castle S02E10, Forrest Gump, The Closer S01E01 and Black Beauty all got
+  hearing-impaired ones (without a real file to match exactly, as before). Not tried on a whole
+  scan of a real video. `test_hi_subtitles.py`.
+- Voices from the subtitles' speaker labels (1.18.189; the owner: "would this help
+  differentiate men and woman and children?", "can you build the hearing impaired change you
+  talked about first", then "it identifies more people, but will it help the checks?").
+  `voices_from_labels` (after `name_voices`): a label like MAN, WOMAN #2, LITTLE GIRL, OLD MAN
+  ON TV (`label_kind`, `LABEL_KIND`; not BOTH, ALL, DISPATCH, LITTLE MAN) sets its own line's
+  man/woman/child guess; a name said on 3+ lines whose voice guesses mostly agree (60%,
+  `NAME_VOICE_LEAST`/`NAME_VOICE_SHARE`) gives that voice to all its labelled lines, and to the
+  unlabelled lines of the voice the subtitles named only where the guess couldn't tell (the
+  speaker numbers lump people together: that would have overruled 956 sure guesses). The
+  voices note says how many. On the 397 past scans here with voices it changes 1,089 lines'
+  guesses in 99 scans (99 labelled MAN/WOMAN..., 445 of a name, 545 unsure). Only checks that
+  use the voice guess gain: same-sex relationship and flirting (the readers see "man's
+  voice"), and the picture scenes called two men/two women offered unticked when a man's and a
+  woman's voice are heard (`picture_voices`). None of the changed lines in those past scans is
+  near a same-sex line or scene (they had few labels; hearing-impaired subtitles have more).
+  `test_voice_labels.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

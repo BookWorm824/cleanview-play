@@ -1766,6 +1766,9 @@ class App(tk.Tk):
                    "need a free add-on from Microsoft (HEVC).",
     }
 
+    COPY_SAID = ("Make a copy that's smaller or has the gentle clean-up, without checking or "
+                 "cleaning anything. Nothing is cut or muted.")
+
     STEPS = [("Movie or episodes", "Choose what to clean. Your original files are never changed."),
              ("What to remove", "Swear words are muted automatically. Everything else is listed "
                                 "for you to check before anything is muted or cut."),
@@ -2558,6 +2561,16 @@ class App(tk.Tk):
         tk.Label(p4, text="How the picture and the file size are saved is chosen beside "
                  "Save, once the videos are checked.", bg=BG, fg=FAINT, font=(FONT, 9),
                  wraplength=wrap_width(520), justify="left").pack(anchor="w", pady=(X(14), 0))
+        # a copy without cleaning (1.18.189; the owner: "lets build just a save and gentle
+        # cleanup button")
+        ccard = look.Card(p4)
+        ccard.pack(fill="x", padx=(0, X(4)), pady=(X(12), 0))
+        tk.Label(ccard.body, text="Just want it smaller, or a cleaner picture?", bg=CARD, fg=INK,
+                 font=(HEAD, 11)).pack(anchor="w")
+        tk.Label(ccard.body, text=self.COPY_SAID, bg=CARD, fg=MUTED, font=(FONT, 9),
+                 wraplength=wrap_width(520), justify="left").pack(anchor="w", pady=(X(4), 0))
+        look.Pill(ccard.body, "Copy without cleaning…", self.copy_without_cleaning,
+                  kind="secondary", size=10, pad=(16, 7)).pack(anchor="w", pady=(X(10), 0))
         tk.Label(p4, text="Your original files are never changed.", bg=BG, fg=FAINT,
                  font=(FONT, 9)).pack(anchor="w", pady=(X(14), 0))
         self._live_ticks()
@@ -3988,7 +4001,7 @@ class App(tk.Tk):
                     results.append(engine.render(
                         j["work"], self.outdir, j["cuts"], encoders=encs, lines=j.get("lines", []),
                         words=j.get("words"), quiet=j.get("quiet"), blurs=j.get("blurs"),
-                        picture=picture, size=size,
+                        picture=picture, size=size, copy_only=bool(j.get("copy")),
                         progress=lambda f, m, k=k: put(("progress", (k + f) / len(todo), m, "")),
                         log=lambda m: None, cancel=stopped))
                     put(("job", k, "done"))
@@ -4230,6 +4243,14 @@ class App(tk.Tk):
             self.show_done(results)
             return
         listing = "\n\n".join(failed)
+        if self.jobs and self.jobs[0].get("copy"):       # a copy without cleaning
+            self._tell_save_failed(("The copy couldn't be saved:\n\n" if not results else
+                                    "These couldn't be saved:\n\n") + listing)
+            if results:
+                self.show_done(results)
+            else:
+                self.show_copy()
+            return
         if not results:
             self._tell_save_failed("The clean copy couldn't be saved:\n\n" + listing +
                                    "\n\nYour review is just as you left it, so you can try again.")
@@ -6568,8 +6589,99 @@ class App(tk.Tk):
         self._save_picture = self._picture_mode()   # read here, on the window's own thread
         self._save_size = self._size_mode()
         todo = [j["video"] for j in self.jobs if j["analysis"]]
-        self.show_working("Saving the clean cop" + ("ies…" if len(todo) > 1 else "y…"), todo)
+        what = "Saving the cop" if self.jobs and self.jobs[0].get("copy") else \
+            "Saving the clean cop"
+        self.show_working(what + ("ies…" if len(todo) > 1 else "y…"), todo)
         self._start_work(self._render_thread)
+
+    # ---------- a copy without cleaning (1.18.189) ----------
+    def copy_without_cleaning(self):
+        """Step 4's "Copy without cleaning…": what's in each chosen video is read, then the
+        copy page."""
+        if any(v in getattr(self, "_dvd_joining", {}) for v in self.videos or []):
+            messagebox.showinfo("CleanView", self.DVD_WAIT, parent=self)
+            return
+        if not self.videos:
+            messagebox.showinfo("CleanView", "First choose the movie or episodes to copy, "
+                                "with Choose files in step 1.", parent=self)
+            self._go_step(1)
+            return
+        videos = list(self.videos)
+        self.config(cursor="watch")
+
+        def read():
+            jobs, bad = [], []
+            for v in videos:
+                try:
+                    work = engine.copy_work(v)
+                    st = json.loads((Path(work) / "analysis.json").read_text(encoding="utf8"))
+                    jobs.append({"video": v, "work": work, "analysis": st, "error": None,
+                                 "cuts": [], "lines": [], "words": [], "quiet": [],
+                                 "blurs": [], "copy": True})
+                except Exception as ex:
+                    save_details(f"{v}\n\n{traceback.format_exc()}")
+                    bad.append(f"{Path(v).name}: {plain_error(ex)}")
+            self.q.put(("call", lambda: self.show_copy(jobs, bad)))
+        threading.Thread(target=read, daemon=True).start()
+
+    def show_copy(self, jobs=None, bad=()):
+        """The copy page: the chosen videos, the picture and file size choices with what they
+        do and save, where it goes, and Save copy."""
+        self.config(cursor="")
+        if jobs is not None:
+            self.jobs = jobs
+        jobs = self.jobs
+        self.page_name = "copy"
+        multi = len(jobs) > 1
+        p = self._new_page("Copy without cleaning",
+                           "Nothing is checked, cut or muted. The copy is only made smaller, or "
+                           "its picture cleaned up. Your original is never changed.")
+        names = [Path(j["video"]).name for j in jobs]
+        shown = "\n".join(names[:12]) + (f"\n…and {len(names) - 12} more" if len(names) > 12
+                                          else "")
+        tk.Label(p, text=shown or "None of the videos could be read.", bg=BG, fg=INK,
+                 font=(FONT, 10), justify="left", anchor="w",
+                 wraplength=wrap_width(740)).pack(anchor="w", pady=(self._px(8), 0))
+        if bad:
+            tk.Label(p, text="These can't be copied:\n" + "\n".join(bad), bg=BG, fg=WARN,
+                     font=(FONT, 9), justify="left", anchor="w",
+                     wraplength=wrap_width(740)).pack(anchor="w", pady=(self._px(10), 0))
+        how = tk.Frame(self.footer, bg=BG)
+        how.pack(side="top", fill="x", pady=(0, self._px(8)))
+        self._save_choices(how)
+        where = tk.Frame(self.footer, bg=BG)
+        where.pack(side="top", fill="x", pady=(0, self._px(8)))
+        ttk.Button(self.footer, text="Save copies" if multi else "Save copy",
+                   style="Accent.TButton", command=self._save_copy).pack(side="right")
+        ttk.Button(where, text="Change…", style="Small.TButton",
+                   command=self._change_save_folder).pack(side="right")
+        self.space_lbl = tk.Label(where, text="", bg=BG, fg=MUTED, font=(FONT, 9),
+                                  justify="right", anchor="e")
+        self.space_lbl.pack(side="right", padx=(0, self._px(10)))
+        self.scene_vars, self.word_vars, self.line_vars = [], [], []
+        self._show_space()
+        ttk.Button(self.footer, text="◀ Back", style="Plain.TButton",
+                   command=self._copy_back).pack(side="left")
+
+    def _copy_back(self):
+        self.jobs = []
+        self._setup_step = 4
+        self.show_setup()
+
+    def _save_copy(self):
+        if not [j for j in self.jobs if j.get("analysis")]:
+            messagebox.showinfo("CleanView", "None of these videos can be copied.",
+                                parent=self)
+            return
+        if self._picture_mode() == "off" and self._size_mode() == "regular":
+            messagebox.showinfo("CleanView", "Choose Gentle clean-up or Smaller first. "
+                                "With \u201cAs it is\u201d and \u201cRegular\u201d the copy "
+                                "would be the same as the original.", parent=self)
+            return
+        if not self._room_to_save():
+            return
+        self.outdir = self._save_folder()
+        self.save()
 
     # ---------- page 4: done ----------
     def show_done(self, results, keep_review=False):
@@ -6577,6 +6689,9 @@ class App(tk.Tk):
         if not keep_review:         # kept when some couldn't be saved, to try them again
             self._forget_session()
         multi = len(results) > 1
+        if results and all(r.get("copy") for r in results):
+            self._copies_done(results)
+            return
         p = self._new_page("All done!", f"Your clean cop{'ies are' if multi else 'y is'} ready.")
         stats = tk.Frame(p, bg=BG)
         stats.pack(fill="x", pady=20)
@@ -6618,6 +6733,29 @@ class App(tk.Tk):
         ttk.Button(box, text="Send what we refined\u2026", style="Small.TButton",
                    command=self.export_refined).pack(anchor="w", padx=12, pady=(6, 10))
         self._done_jobs = [j for j in self.jobs if j["analysis"]]
+
+    def _copies_done(self, results):
+        """The done page for copies without cleaning (1.18.189)."""
+        multi = len(results) > 1
+        p = self._new_page("All done!", f"Your cop{'ies are' if multi else 'y is'} ready.")
+        tk.Label(p, text=f"Saved in:  {os.path.normpath(results[0]['folder'])}", bg=BG, fg=INK,
+                 font=(FONT, 10), wraplength=wrap_width(740), justify="left").pack(
+            anchor="w", pady=(self._px(16), 4))
+        said = ("Each copy has \u201c(smaller)\u201d or \u201c(cleaned up)\u201d in its name. "
+                "Nothing in it was cut or muted.")
+        notes = sorted({r["note"] for r in results if r.get("note")})
+        tk.Label(p, text=" ".join([said] + notes), bg=BG, fg=MUTED, font=(FONT, 10),
+                 wraplength=wrap_width(740), justify="left").pack(anchor="w", pady=(0, 16))
+        row = tk.Frame(p, bg=BG)
+        row.pack(anchor="w")
+        ttk.Button(row, text="Open folder", style="Go.TButton",
+                   command=lambda: open_path(results[0]["folder"])).pack(side="left")
+        if not multi:
+            ttk.Button(row, text="Play it", style="Plain.TButton",
+                       command=lambda: open_path(results[0]["out"])).pack(side="left", padx=12)
+        self.again_btn = ttk.Button(self.footer, text="Start over", style="Accent.TButton",
+                                    command=self.reset)
+        self.again_btn.pack(side="right")
 
     def _send_report_now(self):
         """From the review page, before saving: what was found and every tick as it is now."""

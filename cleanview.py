@@ -663,6 +663,52 @@ def fetch_subtitles(path, info, work, o, log=print, remember_miss=True, again=Fa
     return cues, sub_note, text, why
 
 
+# The video's own subtitles are the regular kind: hearing-impaired ones are looked up online too
+# (1.18.189, 2026-12-10; the owner: "can you find the hearing imppaired subtitles for when a
+# movie starts scanning", "instead of regular"). 333 of the 396 scans here used the video's own
+# subtitles (or an .srt beside it), nearly always without sound descriptions or who's talking.
+# Downloaded ones are re-timed to what was heard, and used instead when they line up well.
+HI_SHARE = 0.03          # this share of lines with [sounds] or a NAME: is hearing-impaired
+HI_LINES_UP = 0.6        # downloaded ones must line up this well to take the video's own place
+HI_FILE, HI_WHY = "hearing_impaired.srt", "hearing_impaired.txt"
+HI_NONE = "no hearing-impaired subtitles online"
+
+
+def looks_hearing_impaired(cues):
+    """Do these subtitles describe sounds ([gunshot], (moaning)) or say who's talking (MAN:)?"""
+    if not cues:
+        return False
+    n = sum(1 for c in cues if re.search(r"\[[^\]]+\]|\([^)]+\)|^\s*-?\s*[A-Z][A-Z .']{1,20}:",
+                                         c["text"], re.M))
+    return n >= max(3, HI_SHARE * len(cues))
+
+
+def hearing_impaired_instead(path, work, cues, o, log=print):
+    """Hearing-impaired subtitles from online when the video's own `cues` aren't: (text, why)
+    or (None, why). Kept in the work folder, so a scan again doesn't look them up again; a
+    "none online" is kept too, an error isn't."""
+    if not cues or not o.get("autosubs") or o.get("offline") or looks_hearing_impaired(cues):
+        return None, ""
+    work = Path(work)
+    f, w = work / _lang_file(HI_FILE), work / _lang_file(HI_WHY)
+    if f.exists():
+        return f.read_text("utf8", "replace"), w.read_text("utf8", "replace")
+    if w.exists():
+        return None, w.read_text("utf8", "replace")
+    try:
+        text, why = download_subtitles(path, work, log)
+    except Exception as ex:
+        return None, f"the subtitle finder ran into a problem ({str(ex)[:60]})"
+    if text and why.startswith("hearing-impaired"):
+        f.write_text(text, encoding="utf8")
+        w.write_text(why, encoding="utf8")
+        return text, why
+    if text or why.startswith(MISS_REMEMBER):
+        w.write_text(HI_NONE, encoding="utf8")
+        return None, HI_NONE
+    return None, why
+
+
 def find_subtitles(path, info, workdir, language="en"):
     """Best subtitles in the video's language (English unless told): a matching .srt next to
     the video, else a text track inside it. Returns (cues, description) or ([], "")."""
@@ -894,7 +940,8 @@ def download_subtitles(path, workdir, log=print):
         pass
     try:
         got = subliminal.download_best_subtitles({video}, {_sub_language()}, only_one=True,
-                                                 subtitle_categories="hi,n")
+                                                 subtitle_categories="hi,n",
+                                                 compute_score=hi_first_score)
     except Exception as ex:
         return None, f"the subtitle sites couldn't be reached ({str(ex)[:60]})"
     subs = got.get(video) or []
@@ -958,6 +1005,39 @@ def _sub_where(sub):
 # year matches every movie of that name, all scored the same: "West Side Story.m4v" got the
 # 2021 remake's subtitles for the 1961 film (the owner, 2026-11-08: 22% lined up, none used).
 SUB_TRIES = 6
+
+
+# Hearing-impaired subtitles first (1.18.189, 2026-12-10; the owner: "can you find the hearing
+# imppaired subtitles for when a movie starts scanning", "instead of regular"). They were asked
+# for first, but the site's own score came after it and won: a regular set for the same release
+# (or one matching the file exactly) came before the hearing-impaired ones. Now a hearing-
+# impaired set for the right movie or episode is always first; one for another movie isn't
+# (a remake's can't win). The heard words re-time whichever is used (sync_cues), and if it
+# doesn't line up the next is tried (pick_subtitles).
+HI_FIRST = 5000
+
+
+def _right_one(sub, video):
+    """Is `sub` for this movie (its name) or this episode (show, season and episode)?"""
+    try:
+        m = sub.get_matches(video)
+    except Exception:
+        return False
+    if "hash" in m:
+        return True
+    if hasattr(video, "series") and hasattr(video, "episode"):
+        return {"series", "season", "episode"} <= set(m)
+    return "title" in m
+
+
+def hi_first_score(sub, video, **kwargs):
+    """The site's score, with a hearing-impaired set for the right one put ahead of every
+    regular set."""
+    import subliminal
+    score = subliminal.compute_score(sub, video, **kwargs)
+    if getattr(sub, "hearing_impaired", False) and _right_one(sub, video):
+        score += HI_FIRST
+    return score
 
 
 def subtitle_order(subs, score):
@@ -1102,7 +1182,7 @@ def other_subtitles(path, log=print, tries=SUB_TRIES):
     episode = t[1] is not None and t[2] is not None
     own = min(tries, OWN_TRIES_FOR_EPISODES) if episode else tries
     tried = set()
-    for sub in subtitle_order(subs, lambda s: subliminal.compute_score(s, video))[:own]:
+    for sub in subtitle_order(subs, lambda s: hi_first_score(s, video))[:own]:
         tried.add(_special_key(sub))
         try:
             subliminal.download_subtitles([sub])
@@ -1124,7 +1204,7 @@ def other_subtitles(path, log=print, tries=SUB_TRIES):
         except Exception as ex:
             log(f"subtitles for season {s} episode {e}: {ex}")
             continue
-        for sub in subtitle_order(near, lambda x, v=v: subliminal.compute_score(x, v))[:1]:
+        for sub in subtitle_order(near, lambda x, v=v: hi_first_score(x, v))[:1]:
             try:
                 subliminal.download_subtitles([sub])
             except Exception:
@@ -6281,6 +6361,86 @@ def name_voices(lines, genders):
     return genders
 
 
+# Who's talking, from the subtitles' speaker labels (1.18.189, 2026-12-10; the owner, after
+# hearing-impaired subtitles were put first: "would this help differentiate men and woman and
+# children?", "can you build the hearing impaired change you talked about first"). The voice
+# guess hears each line on its own; a label says who it is. In the 397 past scans here with
+# voices, of 171 lines labelled MAN/WOMAN/BOY... the guess had 11 wrong and 87 unsure; of 1,912
+# lines of a name said 4+ times ("NOLAN:"), 447 were guessed otherwise than that name's usual.
+# On those scans it changes 1,089 lines' guesses in 99 of them (99 labelled MAN/WOMAN...,
+# 445 of a name, 545 of a named voice the guess couldn't tell).
+# Only lines with a label (about 1 in 80 here; more with hearing-impaired subtitles), and the
+# lines of the voice the subtitles name (name_voices), change.
+LABEL_KIND = re.compile(
+    r"^(?:(old|young|little|another|other|first|second|third|elderly|teenage|small) )?"
+    r"(man|woman|boy|girl|lady|kid|child|guy|gentleman|mother|father|mom|mum|dad|grandma|"
+    r"grandpa|grandmother|grandfather|husband|wife|policeman|policewoman|waitress|waiter|"
+    r"businessman|businesswoman|schoolgirl|schoolboy|toddler|baby)"
+    r"(?: ?#?\d+| on (?:tv|radio|phone|p\.?a\.?|speaker|intercom))?$")
+LABEL_MAN = {"man", "guy", "gentleman", "father", "dad", "grandpa", "grandfather", "husband",
+             "policeman", "waiter", "businessman"}
+LABEL_WOMAN = {"woman", "lady", "mother", "mom", "mum", "grandma", "grandmother", "wife",
+               "policewoman", "waitress", "businesswoman"}
+LABEL_CHILD = {"boy", "girl", "kid", "child", "schoolgirl", "schoolboy", "toddler", "baby"}
+NAME_VOICE_LEAST, NAME_VOICE_SHARE = 3, 0.6      # a name's usual voice: 3+ lines, 60% of them
+
+
+def label_kind(who):
+    """"man", "woman" or "child" for a label like MAN, WOMAN #2, LITTLE GIRL, OLD MAN ON TV;
+    None for a name or a group (BOTH, ALL, DISPATCH)."""
+    m = LABEL_KIND.match((who or "").strip().lower())
+    if not m:
+        return None
+    age, what = m.group(1), m.group(2)
+    if what in LABEL_CHILD or (age == "little" and what in ("man", "woman", "lady")):
+        return "child" if what in LABEL_CHILD else None      # ("little man" is often a boy)
+    if what in LABEL_MAN:
+        return "man"
+    if what in LABEL_WOMAN:
+        return "woman"
+    return None
+
+
+def voices_from_labels(lines, genders):
+    """Set the man/woman/child guess from the subtitles' speaker labels (in place): MAN/WOMAN/
+    GIRL... on its own line, and a name's usual voice on that name's lines and on the other
+    lines of the voice the subtitles named (name_voices) that the voice couldn't tell. Returns
+    how many changed."""
+    changed = 0
+    by_name = {}
+    for l, g in zip(lines, genders):
+        who = (l.get("who") or "").strip()
+        kind = label_kind(who)
+        if kind:
+            if g.get("g") != kind:
+                g["g"] = kind
+                changed += 1
+            g["label"] = True
+        elif who:
+            c = by_name.setdefault(who.title(), {})
+            c[g.get("g")] = c.get(g.get("g"), 0) + 1
+    for name, c in by_name.items():
+        known = {k: n for k, n in c.items() if k in ("man", "woman", "child")}
+        total = sum(known.values())
+        if total < NAME_VOICE_LEAST:
+            continue
+        best, n = max(known.items(), key=lambda kv: kv[1])
+        if n / total < NAME_VOICE_SHARE:
+            continue
+        for l, g in zip(lines, genders):
+            if g.get("label"):
+                continue
+            mine = (l.get("who") or "").strip().title() == name
+            # a line of the named voice with no label of its own only gets it when the voice
+            # couldn't tell: the speaker numbers can lump people together (in the past scans
+            # here that would have overruled 956 sure guesses)
+            if (mine or (g.get("spk") == name and g.get("g") not in ("man", "woman", "child"))) \
+                    and g.get("g") != best:
+                g["g"] = best
+                changed += 1
+    return changed
+
+
 def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, progress=None,
             log=print, cancel=None, model_dir=cl.DEFAULT_MODEL, threads=None, **legacy):
     """progress(fraction 0..1, message). Saves and returns workdir/analysis.json.
@@ -6386,6 +6546,7 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
         # a "none online" from before isn't asked again; one now is, during the picture
         subs["remembered"] = remembered_miss(work / _lang_file("no_subtitles_online.txt"))
         subs["found"] = fetch_subtitles(path, info, work, o, log, remember_miss=False)
+        subs["hi"] = hearing_impaired_instead(path, work, subs["found"][0], o, log)
     subs_job = in_background(get_subs)
 
     tfile = work / _lang_file("transcript.json")
@@ -6567,6 +6728,15 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
             log(f"Subtitles found on the second try: {why}")
         elif got:
             why = got[3] or why
+    hi_text, hi_why = subs.get("hi") or (None, "")
+    if cues and hi_text and asr:
+        hi_cues, hi_frac = sync_cues(parse_srt(hi_text), asr)
+        if hi_cues and hi_frac >= HI_LINES_UP:
+            cues = hi_cues
+            sub_note = (f"{hi_why} (instead of the video's own, which don't describe sounds) "
+                        f"and matched to the sound ({hi_frac:.0%} of words lined up)")
+        else:
+            log(f"Hearing-impaired subtitles online lined up {hi_frac:.0%}: the video's own kept")
     dl = work / _lang_file("downloaded.srt")
     if not cues and o.get("autosubs") and asr:
         if text:
@@ -6778,10 +6948,13 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
             wait_for(v_job, voices_bar, cancel)
             eta(at("voices", 0.999))
             genders = name_voices(lines, heard["v"])
+            by_label = voices_from_labels(lines, genders)
             known = sum(1 for v in genders if v["g"] != "?")
             spk = len({v["spk"] for v in genders if v["spk"]})
             notes.append(f"Voices: {spk} speakers told apart; man/woman/child guessed for "
-                         f"{known} of {len(lines)} lines.")
+                         f"{known} of {len(lines)} lines" +
+                         (f" ({by_label} set from who the subtitles say is talking)."
+                          if by_label else "."))
         except KeyboardInterrupt:
             raise
         except Exception as ex:
@@ -7629,12 +7802,45 @@ def early_starts(mutes):
     return out
 
 
+# A copy without cleaning (1.18.189, 2026-12-10; the owner: "what if someone wants to convert to
+# the h265 withouut scanning and also gentle clean", then "lets build just a save and gentle
+# cleanup button"): nothing is listened to, watched, cut or muted; the copy is only made
+# smaller (H.265) or its DVD picture cleaned up, through render as any clean copy is.
+COPY_SAME_HD = ("is HD already, so the gentle clean-up would leave it as it is. Choose Smaller "
+                "to make a smaller copy.")
+COPY_SAME_SMALL = "is saved the small way already, so a smaller copy wouldn't be any smaller."
+
+
+def copy_work(video):
+    """A work folder for a copy without cleaning: analysis.json with what render needs (what's
+    in the video, its own subtitles for the copy's subtitle track) and nothing to clean.
+    Returns the folder."""
+    video = Path(video)
+    st = video.stat()
+    work = ai.APP_DATA / "copies" / hashlib.sha1(
+        f"{video.resolve()}:{st.st_size}:{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    work.mkdir(parents=True, exist_ok=True)
+    info = probe(video)
+    try:
+        cues = find_subtitles(video, info, work)[0]
+    except Exception:
+        cues = []
+    (work / "analysis.json").write_text(json.dumps(
+        {"path": str(video), "info": info, "duration": info["duration"], "scenes": [],
+         "lines": [], "mutes": [], "cues": cues, "groups": [], "opts": {}, "quiet": [],
+         "blurs": [], "copy_only": True}), encoding="utf8")
+    return work
+
+
 def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, encoders=None,
-           lines=None, words=None, quiet=None, blurs=None, picture="off", size="regular"):
+           lines=None, words=None, quiet=None, blurs=None, picture="off", size="regular",
+           copy_only=False):
     """Write the clean copy. cuts: list of {"s","e"} (default: scenes with cut=True).
     lines: dialogue lines to mute (default: lines with mute=True). picture: "off", "gentle"
     or "ai" (a bigger, sharper picture for a DVD-quality video: cvupscale, 1.18.178).
-    size: "regular" or "smaller" (the picture saved as H.265: SMALL_ENCODERS, 1.18.186)."""
+    size: "regular" or "smaller" (the picture saved as H.265: SMALL_ENCODERS, 1.18.186).
+    copy_only: a copy with nothing cleaned, only made smaller or cleaned up (copy_work,
+    1.18.189): named for what was done, no report."""
     work = Path(workdir)
     st = json.loads((work / "analysis.json").read_text())
     cl.use_language((st.get("opts") or {}).get("language"))
@@ -7703,6 +7909,12 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     # a clean copy cleaned again keeps its name, and replaces itself (only once the new one is
     # done: it's written as .partial first); the original is never written to
     dst = out / f"{clean_stem(src.stem)} (Clean){'.mp4' if mp4 else '.mkv'}"
+    if copy_only:
+        if not reencode:                 # nothing would change: the same file again
+            raise VideoError(f"{src.name} {COPY_SAME_SMALL if small_kept else COPY_SAME_HD}")
+        did = ", ".join(w for w, on in (("cleaned up", bool(gentle_vf)), ("smaller", small))
+                        if on)
+        dst = out / f"{clean_stem(src.stem)} ({did}){'.mp4' if mp4 else '.mkv'}"
 
     cats = cl.cats_for(st["groups"], full_opts(st.get("opts")))
     subs = clean_cues(st["cues"], cats, mute_rs, cut_rs, line_rs,
@@ -7942,6 +8154,10 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     say = full_say
     # no separate .srt file next to the video: players show those automatically
     removed = sum(e - s for s, e in cut_rs)
+    if copy_only:                     # nothing cleaned, so no report (1.18.189)
+        say(1.0, "Saved.")
+        return {"mutes": 0, "cuts": 0, "cut_minutes": 0.0, "out": str(dst), "folder": str(out),
+                "copy": True, "note": sharp_note}
     rep = [f"CleanView report — {src.name}", "=" * 40,
            f"{len(st['mutes'])} words/phrases muted, {len(lines)} lines muted, {len(cut_rs)} "
            f"scenes cut ({removed / 60:.1f} minutes removed)."
