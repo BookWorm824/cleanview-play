@@ -4825,6 +4825,28 @@ def picture_wanted(o):
     return "\n".join("- " + t for t in out)
 
 
+def couple_as_seen(kinds, finds):
+    """A kiss or intimate scene the AI on this PC called two men or two women, confirmed by
+    Claude, ChatGPT or Gemini's look at the picture: who the couple is as their finds say
+    (their "who", else their words: ai.who_seen). 1.18.187: an "Intimate scene · two men" that
+    Claude described as "Shirtless man and woman in bed" kept the wrong label."""
+    out = []
+    for k in kinds:
+        head, _, who_txt = k.partition(" · ")
+        who = WHO_FROM.get(who_txt.split(" · ")[0]) if who_txt else None
+        if head in ("Kiss", "Intimate scene") and who in ("mm", "ff"):
+            said = [WHO_FROM.get(f.get("who")) for f in finds]
+            said = [w for w in said if w]
+            new = said[0] if said else who
+            for f in finds:
+                new = ai.who_seen(new, f.get("why") or "")
+            if new != who:
+                rest = who_txt.split(" · ")[1:]
+                k = " · ".join([head, WHO_LABEL[new], *rest])
+        out.append(k)
+    return out
+
+
 def _pic_wanted(f, o):
     """Does a find from the picture review fit the chosen settings? -> scene label or None."""
     w = f["what"]
@@ -5138,6 +5160,7 @@ def look_at_picture(path, work, dur, scenes, o, asr, progress=None, cancel=None,
             sc["kind"] = sorted(set(vh), key=VK.index, reverse=True)[:2]   # what Claude saw
         if hit:
             used.update(hit)
+            sc["kind"] = couple_as_seen(sc.get("kind") or [], [finds[k] for k in hit])
             sc["claude"] = {"decision": "remove", "why": "seen: " + finds[hit[0]]["why"],
                             "seen": True}
             sc["cut"] = True

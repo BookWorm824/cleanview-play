@@ -196,6 +196,10 @@ touch", then "keeping clean view as a save program only add a play now feature f
   shows (Play saves nothing). Tests never reach the real Ollama now (support.py's
   `CLEANVIEW_OLLAMA` goes nowhere unless `CLEANVIEW_TEST_OLLAMA=1`, after her yes: this PC
   blue-screened 2026-12-09 with Qwen 3.5 on the graphics card).
+  CleanView 1.18.187 merged (1.0.104): a kiss or bed scene's "two men"/"two women" becomes "man
+  & woman" when the picture AI's own words name a man and a woman (`ai.who_seen`), and a scene
+  the cloud picture review confirms takes its "who" (`couple_as_seen`). Labels only; the same
+  cuts and skips.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2282,6 +2286,21 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   Windows' own Media Player needs Microsoft's HEVC add-on for these (said on the page); VLC,
   phones and most TVs play them. The graphics cards' H.265 encoders weren't tried here (the
   card was in use); libx265 was. `test_smaller.py`.
+- Who the couple is follows what was described (1.18.187, 2026-12-10; the owner's screenshot of
+  NCIS: New York S01E05's "Intimate scene · two men" + "Sex scene" card, the closer look's "A man
+  and a woman lying in bed together." and Claude's "Shirtless man and woman in bed, morning after
+  hookup": "we need to tech the model to be more accurate in labeling ... it flagged it 2
+  different ways"; it was rightly cut). The picture model fills in its "who" apart from the
+  sentence it writes. `ai.who_seen(who, see)`: two men or two women becomes a man and a woman
+  when the description names a man (man, guy, boy, husband, boyfriend) and a woman (woman, girl,
+  lady, wife, girlfriend) within 60 characters and doesn't say "two/both/the men/women..."
+  itself (he/she/his/her don't count: "two women, one in a man's shirt" stays). Used on the closer
+  look's kiss and bed answers (`second_look`), and when Claude, ChatGPT or Gemini's look at the
+  picture confirms such a scene (`couple_as_seen`: their find's "who", else their words), so the
+  card's label changes (the cut doesn't). In the past scans here 12 kiss/intimate scenes were
+  called two men or two women; this makes 4 of them a man and a woman (that NCIS one, The Rookie
+  S02E19 and S02E20, The Resident S01E14's kiss Claude called "Man & woman kiss"), and the 8
+  others stay (The Resident's real ones among them). `test_couple_label.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

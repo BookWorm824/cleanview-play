@@ -1272,11 +1272,11 @@ def second_look(cands, frames_for, progress=None, cancel=None, notes=None, carto
         v = {"keep": True, "who": "?", "level": "?", "what": see[:90]}
         if c["cat"] == "kiss":
             v["keep"] = a.get("kissing") is True and a.get("level") != "none"
-            v["who"] = WHO_KEY.get(a.get("who"), "?")
+            v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
             v["level"] = a.get("level") if a.get("level") in ("light", "passionate") else "?"
         elif c["cat"] == "bed":
             v["keep"] = bool(a.get("intimate"))
-            v["who"] = WHO_KEY.get(a.get("who"), "?")
+            v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
         elif c["cat"] == "gore":
             v["level"] = gore_level(a)
             v["keep"] = v["level"] != "none"
@@ -2196,6 +2196,28 @@ def _between_checked(between, what):
     if between == "ff" and _MALE.search(what or ""):
         return "mf"
     return between
+
+
+# A couple's "who" against the description (1.18.187, 2026-12-10; the owner's screenshot of an
+# "Intimate scene · two men" card whose closer look said "A man and a woman lying in bed
+# together" and Claude "Shirtless man and woman in bed": "we need to tech the model to be more
+# accurate in labeling"). The picture model fills in "who" apart from what it writes, and its
+# own sentence is the one that's looked at. Only nouns count (not he/she/his/her: "two women,
+# one in his shirt"), and a description that itself says two men or two women keeps it.
+_SAME_SAID = re.compile(r"\b(two|both|the|three) (men|guys|boys|women|girls|ladies)\b", re.I)
+_MAN_AND_WOMAN = re.compile(r"\b(man|guy|boy|husband|boyfriend)\b.{0,60}?"
+                            r"\b(woman|girl|lady|wife|girlfriend)\b|"
+                            r"\b(woman|girl|lady|wife|girlfriend)\b.{0,60}?"
+                            r"\b(man|guy|boy|husband|boyfriend)\b", re.I)
+
+
+def who_seen(who, see):
+    """who ("mm", "ff", ...) as the description `see` has it: "mf" when it names a man and a
+    woman and was called two men or two women."""
+    if who in ("mm", "ff") and see and _MAN_AND_WOMAN.search(see) \
+            and not _SAME_SAID.search(see):
+        return "mf"
+    return who
 
 
 def _voices_mixed(genders, lo, hi):
