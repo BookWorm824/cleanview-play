@@ -949,7 +949,7 @@ def _save_answer(key, answer):
         pass
 
 
-def chat(prompt, images=None, schema=None, timeout=300, model=None, most=None):
+def chat(prompt, images=None, schema=None, timeout=300, model=None, most=None, think=False):
     """One question to the AI helper on this PC. The same question gets the same answer as
     last time (kept in ai_answers): a stopped or cancelled run picks up where it left off
     instead of asking everything again, and the same episode comes out the same each run
@@ -972,6 +972,8 @@ def chat(prompt, images=None, schema=None, timeout=300, model=None, most=None):
         payload["options"]["num_predict"] = int(most)
     if schema:
         payload["format"] = schema
+    if think:                         # let it work it through first (THINK_AGAIN)
+        payload["think"] = True
     key = _answer_key(payload)
     saved = _saved_answer(key)
     if saved is not None:
@@ -983,7 +985,7 @@ def chat(prompt, images=None, schema=None, timeout=300, model=None, most=None):
 
 
 def _chat_now(payload, model, timeout):
-    if model.startswith("qwen3"):
+    if model.startswith("qwen3") and "think" not in payload:
         payload["think"] = False      # answer directly; much faster
     try:
         with _api("/api/chat", payload, timeout=timeout) as r:
@@ -1037,8 +1039,13 @@ GORE_SEEN = ["blood", "a bloody wound or cut", "open surgery with the inside of 
              "organs or entrails", "brain", "bone sticking out of a wound or flesh",
              "a severed or mangled body part",
              "a clean skeleton, skull or bare bones (no flesh or blood on them)",
+             "a burned or charred body or body part", "a decomposed or rotting body",
              "a bruise, rash or red mark", "stitches or a closed scar", "none of these"]
-GORE_INSIDE = set(GORE_SEEN[2:7])
+# Burned bodies and rotting remains are gore (1.18.194, 2026-12-10; Qwen 3.5 on 170 scenes
+# Claude had judged: of 23 real gore scenes it cut 8, and most it missed were charred bodies
+# or decayed remains, ticked "none of these" as the list had nothing for them).
+GORE_BURNED = {"a burned or charred body or body part", "a decomposed or rotting body"}
+GORE_INSIDE = set(GORE_SEEN[2:7]) | GORE_BURNED
 GORE_BLOOD = set(GORE_SEEN[:2])
 
 
@@ -1121,7 +1128,13 @@ LOOK = {
              "blood and drapes. A stump where a limb was cut off counts as \"a severed or "
              "mangled body part\". A skeleton, a skull or bones laid out in a lab or found "
              "dry, with no flesh or blood on them, is \"a clean skeleton, skull or bare "
-             "bones\", not bone sticking out. A bruise, rash or red skin is not blood. Not blood either: a "
+             "bones\", not bone sticking out. A body or body part that is burned black or "
+             "charred (in a car, a fire) is \"a burned or charred body or body part\", and "
+             "remains that are decaying or rotting, with wet or rotting flesh or tissue on "
+             "them, \"a decomposed or rotting body\", even in photos or on a lab table. A "
+             "burned object with no body (a shoe, a bag, a car) is neither, and nor are old "
+             "dry bones in the ground or an ancient wrapped or dried mummy: those are \"a "
+             "clean skeleton, skull or bare bones\". A bruise, rash or red skin is not blood. Not blood either: a "
              "dark red object, raw meat being cut or cooked (a butcher chopping meat, a "
              "kitchen, a deli counter). At a dentist's, a little blood on the teeth, gums or "
              "cotton is not \"blood\": tick it there only when there is a lot of blood. "
@@ -1247,7 +1260,8 @@ BARE_NO = re.compile(r"^\s*(no|none|nothing|none of (these|the above))\s*\.?\s*$
 # showing a red pentagram and the words 'SATAN LIVES'"; the owner: "Yes, both")
 GORE_SAID = re.compile(r"blood|bleed|wound|injur|gash|corpse|\bbod(y|ies)\b|dead|skeleton|"
                        r"bone|skull|organ|\bguts?\b|intestin|flesh|sever|mangl|decompos|gor[ey]|"
-                       r"mutilat|stab|bruis|\bcuts?\b|burn|lacerat|victim|remains|surg|incision|"
+                       r"mutilat|stab|bruis|\bcuts?\b|burn|lacerat|victim|remains|surg|incision|charr|"
+                       r"\brott|decay|"
                        r"insides?|opened|stump|amputat|autops|red (liquid|fluid|stain|"
                        r"substance|splatter|spatter|mark|smear)", re.I)
 UNCLEAR = re.compile(r"\b(too (dark|blurr?y)|blurr?y|unclear|"
@@ -1284,52 +1298,73 @@ def second_look(cands, frames_for, progress=None, cancel=None, notes=None, carto
         if not imgs:
             c["verdict"] = {"keep": True, "who": "?", "level": "?", "what": "", "error": "no frames"}
             continue
+        ask = PREFACE + q + said + CLEAR_ASK + " Answer in JSON."
         try:
-            a = chat(PREFACE + q + said + CLEAR_ASK + " Answer in JSON.", imgs, schema,
-                     timeout=240)
+            a = chat(ask, imgs, schema, timeout=240)
         except Exception as ex:
             c["verdict"] = {"keep": True, "who": "?", "level": "?", "what": "", "error": str(ex)}
             continue
-        see = str(a.get("see", "")).strip()
-        v = {"keep": True, "who": "?", "level": "?", "what": see[:90]}
-        if c["cat"] == "kiss":
-            v["keep"] = a.get("kissing") is True and a.get("level") != "none"
-            v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
-            v["level"] = a.get("level") if a.get("level") in ("light", "passionate") else "?"
-        elif c["cat"] == "bed":
-            v["keep"] = bool(a.get("intimate"))
-            v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
-        elif c["cat"] == "gore":
-            v["level"] = gore_level(a)
-            v["keep"] = v["level"] != "none"
-            v["medical"] = a.get("medical") is True
-        elif c["cat"] == "fight":
-            v["keep"] = bool(a.get("violent"))
-            v["level"] = "disturbing" if a.get("kind") == "helpless" else "combat"
-        elif c["cat"] == "nudity":
-            v["level"] = a.get("nudity") if a.get("nudity") in ("shown", "implied") else "none"
-            v["keep"] = v["level"] != "none"
-        elif c["cat"] == "drugs":
-            v["keep"] = a.get("kind") in ("drugs", "medical")
-            v["medical"] = a.get("kind") == "medical"
-        else:
-            v["keep"] = bool(a.get("yes"))
-        clear = a.get("clear")
-        if v["keep"] and BARE_NO.match(see):
-            # a garbled answer (1.18.106): "none of these" where it describes what it sees, yet
-            # gore ticked (Person of Interest S3E2; asked again it said no to both): offered
-            # unticked, not cut
-            v["unclear"] = True
-        if v["keep"] and c["cat"] == "gore" and see and not GORE_SAID.search(see):
-            v["unclear"] = True         # its own words show no gore (GORE_SAID)
-        if clear is False or (clear is None and UNCLEAR.search(see)):
-            # the model itself says it can't see clearly: if it still saw something, offer
-            # the scene unticked rather than throwing it away
-            v["unclear"] = True
+        v = _verdict(c, a)
+        if v.get("unclear") and THINK_AGAIN and VISION_MODEL.startswith("qwen3"):
+            try:                        # can't tell: asked again, thinking it over first
+                v2 = _verdict(c, chat(ask, imgs, schema, timeout=THINK_TIMEOUT, think=True))
+                if not v2.get("unclear"):
+                    v = dict(v2, thought=True)
+            except Exception:
+                pass                    # the first answer stands
         c["verdict"] = v
     if progress:
         progress(1.0)
     return cands
+
+
+# Asking a can't-tell scene again with the picture AI's thinking on (the Play chat's idea, the
+# owner: "yes") was tried and left off (2026-12-10, Qwen 3.5 on 170 gore scenes Claude had
+# judged): 23 scenes thought over at a median 95 s each (39 minutes more), 21 settled, but
+# no real scene gained, and 5 real ones that had been offered unticked became a plain "no".
+THINK_AGAIN = False
+THINK_TIMEOUT = 300
+
+
+def _verdict(c, a):
+    """The closer look's answer `a` about candidate `c` as a verdict."""
+    see = str(a.get("see", "")).strip()
+    v = {"keep": True, "who": "?", "level": "?", "what": see[:90]}
+    if c["cat"] == "kiss":
+        v["keep"] = a.get("kissing") is True and a.get("level") != "none"
+        v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
+        v["level"] = a.get("level") if a.get("level") in ("light", "passionate") else "?"
+    elif c["cat"] == "bed":
+        v["keep"] = bool(a.get("intimate"))
+        v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
+    elif c["cat"] == "gore":
+        v["level"] = gore_level(a)
+        v["keep"] = v["level"] != "none"
+        v["medical"] = a.get("medical") is True
+    elif c["cat"] == "fight":
+        v["keep"] = bool(a.get("violent"))
+        v["level"] = "disturbing" if a.get("kind") == "helpless" else "combat"
+    elif c["cat"] == "nudity":
+        v["level"] = a.get("nudity") if a.get("nudity") in ("shown", "implied") else "none"
+        v["keep"] = v["level"] != "none"
+    elif c["cat"] == "drugs":
+        v["keep"] = a.get("kind") in ("drugs", "medical")
+        v["medical"] = a.get("kind") == "medical"
+    else:
+        v["keep"] = bool(a.get("yes"))
+    clear = a.get("clear")
+    if v["keep"] and BARE_NO.match(see):
+        # a garbled answer (1.18.106): "none of these" where it describes what it sees, yet
+        # gore ticked (Person of Interest S3E2; asked again it said no to both): offered
+        # unticked, not cut
+        v["unclear"] = True
+    if v["keep"] and c["cat"] == "gore" and see and not GORE_SAID.search(see):
+        v["unclear"] = True         # its own words show no gore (GORE_SAID)
+    if clear is False or (clear is None and UNCLEAR.search(see)):
+        # the model itself says it can't see clearly: if it still saw something, offer
+        # the scene unticked rather than throwing it away
+        v["unclear"] = True
+    return v
 
 
 # ---------------------------------------------------------------------------

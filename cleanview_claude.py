@@ -862,6 +862,39 @@ def chat(question, st, session=None, notes=None, look=None, say=None):
 # ---------------------------------------------------------------------------
 # The full review: everything the other checks found, judged in context
 # ---------------------------------------------------------------------------
+# What a line or scene the final review adds is for (1.18.194, 2026-12-10; the owner, of four
+# lines of one woman's love letter to another, each only "Found by AI ... Cheryl's love letter
+# to Riley": "you need to mark things like this better ... this is 2 woman and its not flagged
+# that way"). The review names the filter, so the review page puts it under that filter, and
+# its "why" says who it's between.
+REVIEW_TYPES = {
+    "sexref": "a sexual reference or innuendo", "casual": "sleeping around or an affair",
+    "samesex": "romance, attraction or a relationship between two men or two women",
+    "oppsex": "an unmarried man and woman living or sleeping together",
+    "flirt": "flirting", "crude": "crude humor", "bullying": "bullying",
+    "disrespect": "a child's disrespect", "religion": "religious talk",
+    "forensic": "coroner, doctor or case talk", "christmas": "Christmas",
+    "halloween": "Halloween", "valentine": "Valentine's Day", "easter": "Easter",
+    "stpatricks": "St. Patrick's Day", "birthday": "birthday candles",
+    "darkmagic": "dark magic", "magic": "magic", "vampires": "vampires and werewolves"}
+
+
+def review_types(opts):
+    """The "type" part of the review's instructions, for the dialogue filters ticked."""
+    on = [k for k in REVIEW_TYPES if (opts or {}).get(k)] or list(REVIEW_TYPES)
+    said = ("Each missed line and scene also gets a \"type\": the one thing on their list it "
+            "is for, as one of these words: " +
+            "; ".join(f"{k} ({REVIEW_TYPES[k]})" for k in on) +
+            "; or other (anything else on their list, such as language or violence).")
+    if "samesex" in on:
+        said += (" Romance, attraction, a love letter, flirting or an obsession between two "
+                 "men or two women is samesex, not flirt or other: work out from the whole "
+                 "dialogue who each person is (a name, 'she', 'her'), whatever the voice tag "
+                 "says, and say in the \"why\" who it's between ('a woman's love letter to a "
+                 "woman', 'two men flirting'), since that is the reason it's removed.")
+    return said + "\n"
+
+
 REVIEW_SCHEMA = {"type": "object", "properties": {
     "decisions": {"type": "array", "items": {"type": "object", "properties": {
         "id": {"type": "string"},
@@ -871,9 +904,11 @@ REVIEW_SCHEMA = {"type": "object", "properties": {
         "why": {"type": "string"}}, "required": ["id", "decision", "why"]}},
     "missed_lines": {"type": "array", "items": {"type": "object", "properties": {
         "line": {"type": "integer"}, "word": {"type": "string"},
+        "type": {"type": "string"},
         "why": {"type": "string"}}, "required": ["line", "why"]}},
     "missed_scenes": {"type": "array", "items": {"type": "object", "properties": {
         "from_line": {"type": "integer"}, "to_line": {"type": "integer"},
+        "type": {"type": "string"},
         "why": {"type": "string"}}, "required": ["from_line", "to_line", "why"]}},
     "summary": {"type": "string"}},
     "required": ["decisions", "missed_lines", "missed_scenes", "summary"]}
@@ -984,8 +1019,9 @@ def _only_word(line, why, mutes):
 
 def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
     """Claude looks over everything at once. Returns (items {id: (kind, item)},
-    decisions {id: (decision, why)}, missed_lines [(idx, why)], missed_scenes
-    [{"from","to","why"}], summary). fresh: don't reuse the last answer."""
+    decisions {id: (decision, why)}, missed_lines [(idx, why, word, type)], missed_scenes
+    [{"from","to","why","type"}], summary). type: the filter it's for (REVIEW_TYPES) or "".
+    fresh: don't reuse the last answer."""
     lines = st.get("dialogue", [])
     items, cand = candidates(st)
     prompt = (
@@ -1039,7 +1075,7 @@ def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
         "(\"missed_lines\", by line number; if only one word in it is the problem, also give "
         "that word in \"word\" so only the word is muted), and stretches of conversation that should be cut "
         "as a whole, such as flirting or romance they asked to remove (\"missed_scenes\", "
-        "first and last line).\n"
+        "first and last line). " + review_types(st.get("opts")) +
         "3. Items marked as set by them or from their past choices are their decision: still "
         "give your view, but don't list those lines or scenes again as missed.\n"
         "4. Keep every \"why\" to a few plain words. The summary is one or two plain "
@@ -1071,13 +1107,20 @@ def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
             why, word = str(m.get("why", ""))[:140], str(m.get("word") or "").strip()
             if MORE_THAN_WORD.search(why):
                 word = ""                 # about more than a word: mute the whole line
-            missed.append((k, why, word))
+            missed.append((k, why, word, _review_type(m)))
     scenes = []
     for s in res.get("missed_scenes", []):
         a, b = int(s.get("from_line", 0)) - 1, int(s.get("to_line", 0)) - 1
         if 0 <= a <= b < len(lines):
-            scenes.append({"from": a, "to": b, "why": str(s.get("why", ""))[:140]})
+            scenes.append({"from": a, "to": b, "why": str(s.get("why", ""))[:140],
+                           "type": _review_type(s)})
     return items, decisions, missed, scenes, str(res.get("summary", "")).strip()
+
+
+def _review_type(found):
+    """The filter a missed line or scene is for (a REVIEW_TYPES word), or ""."""
+    t = str(found.get("type") or "").strip().lower().split(" ")[0].strip("()\"'.,;:")
+    return t if t in REVIEW_TYPES else ""
 
 
 # ---------------------------------------------------------------------------

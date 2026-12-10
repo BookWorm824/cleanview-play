@@ -1375,10 +1375,26 @@ def find_language(words, cats, mine=()):
                         w in ("jesus", "christ") and reverent(words, i)) or (
                         w == "gay" and gay_happy(words, i)):
                     break        # "Moby Dick", "summa cum laude", "deaf and dumb", "a jerk of"
-                hits.append((i, i + 1, cat))
+                hits.append((i - son_of(words, i), i + 1, cat))
                 break
         i += 1
     return with_lead_in(words, hits)
+
+
+# "You son of a b****": "son of a" is muted with the swear after it (1.18.194, 2026-12-10; the
+# owner, with a screenshot of the line with only its last word starred: "Son of a need muted
+# as well (when used as profanity)"). Only before a word that's being muted anyway, so "son
+# of a preacher man" and "the Son of God" are left alone.
+def son_of(words, i):
+    """How many words before the muted word words[i] are its "son of a" (0, 2 or 3)."""
+    if not words[i].startswith("bitch"):                   # not "son of a damn fool farmer"
+        return 0
+    if i >= 3 and words[i - 3] in ("son", "sons") and words[i - 2] == "of" and \
+            words[i - 1] in ("a", "an"):
+        return 3
+    if i >= 2 and words[i - 2] == "sons" and words[i - 1] == "of":
+        return 2                                            # "sons of b****es"
+    return 0
 
 
 # "Hold up yours" (your end of a deal; Chicken Run) isn't "up yours".

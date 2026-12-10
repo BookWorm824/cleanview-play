@@ -153,6 +153,9 @@ class GoreChecklist(unittest.TestCase):
         for inside in ("organs or entrails", "brain", "bone sticking out of a wound or flesh",
                        "a severed or mangled body part"):
             self.assertEqual(L({"visible": [inside]}), "gore", inside)
+        # Qwen 3.5's test on Claude-judged scenes (1.18.194): burned and rotting bodies are gore
+        for seen in ("a burned or charred body or body part", "a decomposed or rotting body"):
+            self.assertEqual(L({"visible": [seen]}), "gore", seen)
         # her Bones S1 report (1.18.193): a skeleton on the lab table isn't gore
         self.assertEqual(L({"visible": ["a clean skeleton, skull or bare bones (no flesh or "
                                         "blood on them)"]}), "none")

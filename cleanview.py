@@ -4054,9 +4054,10 @@ def apply_review(st, result):
             _set_on(kind, it, True)
             it.pop("hint", None)           # "fine before" no longer holds
     have = {l.get("idx") for l in st.get("lines", [])}
-    for k, why, word in missed:
+    for k, why, word, *more in missed:
         if k in have:
             continue
+        kind = more[0] if more and more[0] in LINE_KINDS else ""    # the filter it's for
         l = lines[k]
         ms = [word_mute(st, l, w.strip(), why) for w in re.split(r"[|,]", word) if w.strip()]
         if ms and None not in ms:
@@ -4076,7 +4077,8 @@ def apply_review(st, result):
         if word and not _words_listed(word, own_words, st.get("groups"), st.get("opts")):
             continue                      # couldn't even place an unlisted word: skip it
         st["lines"].append({"s": l["s"], "e": l["e"], "text": l["text"], "plain": l["text"],
-                            "types": ["claude"], "mute": True, "idx": k,
+                            "types": [kind, "claude"] if kind else ["claude"],
+                            "mute": True, "idx": k,
                             "claude": {"decision": "remove", "why": why}})
         have.add(k)
         n_add += 1
@@ -4100,7 +4102,7 @@ def apply_review(st, result):
             continue
         st["scenes"].append({"id": max([sc.get("id", 0) for sc in st["scenes"]] + [0]) + 1,
                              "s": round(a, 2), "e": round(b, 2),
-                             "kind": ["Found by AI"],
+                             "kind": review_scene_kind(s.get("type")),
                              "why": s["why"], "cut": True,
                              "said": " ".join(l["text"] for l in lines[s["from"]:s["to"] + 1])[:600],
                              "claude": {"decision": "remove", "why": s["why"]}})
@@ -4109,6 +4111,15 @@ def apply_review(st, result):
     st["claude_summary"] = summary
     st["claude_counts"] = {"dropped": n_drop, "added": n_add, "words": n_word}
     return n_drop, n_add
+
+
+def review_scene_kind(kind):
+    """A scene the final review adds, named for the filter it's for (1.18.194: it was only
+    "Found by AI", whatever it was for). "Found by AI" stays, last, so the picture checks
+    still leave it alone (DIALOGUE_KINDS)."""
+    if kind not in LINE_KINDS:
+        return ["Found by AI"]
+    return ["Same-sex romance" if kind == "samesex" else LINE_LABEL[kind], "Found by AI"]
 
 
 def _secs(t):

@@ -79,3 +79,26 @@ class Screwed(unittest.TestCase):
                   "She screwed it up into a ball.", "He screwed his eyes shut.",
                   "Screw the lid on tight.", "He screwed the bracket onto the wall."):
             self.assertEqual(muted(t), [], t)
+
+
+def muted_as(text, groups=("swearing", "mild", "minced")):
+    w = [cl.norm(x) for x in text.split()]
+    return [" ".join(w[i:j]) for i, j, c in cl.find_language(w, cl.cats_for(list(groups)))]
+
+
+class SonOfA(unittest.TestCase):
+    """1.18.194 (the owner, of a line with only its last word starred: "Son of a need muted as
+    well (when used as profanity)")."""
+
+    def test_muted_with_the_swear(self):
+        self.assertEqual(muted_as("You son of a bitch!"), ["son of a bitch"])
+        self.assertEqual(muted_as("You son of a b****"), ["son of a bitch"])
+        self.assertEqual(muted_as("Those sons of bitches got away"), ["sons of bitches"])
+        self.assertEqual(muted_as("That bitch"), ["bitch"])
+
+    def test_left_alone_otherwise(self):
+        for t in ("He is the son of a preacher man", "the Son of God",
+                  "She is the daughter of a farmer"):
+            self.assertEqual(muted_as(t), [], t)
+        self.assertEqual(muted_as("the son of a damn fool farmer"), ["damn"])
+        self.assertEqual(muted_as("You son of a gun!"), ["son of a gun"])

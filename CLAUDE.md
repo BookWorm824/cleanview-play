@@ -224,6 +224,11 @@ touch", then "keeping clean view as a save program only add a play now feature f
   checklist's bone and skeleton items, muscle or organ tearing isn't an explicit finding, WebVTT
   headers dropped, "scr*wed up" meaning messed up. A word heard only over the end credits is
   `keep` (`after_end`): Play's review starts it unticked with its note, so it isn't muted.
+  CleanView 1.18.194 merged (1.0.107): burned and rotting bodies are gore (`GORE_BURNED`),
+  "son of a" goes with its swear (`cvcore.son_of`), the cloud review's missed lines and scenes
+  say their filter (`cc.review_types`; 4-item tuples, which only `apply_review` reads: Play's
+  own files read neither them nor scene kinds), and `THINK_AGAIN` (off) for a second look with
+  thinking on, which Play's idea 4 asked for: tried on the card there, no real scene gained.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2452,6 +2457,35 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   face, a lid, a bolt... or in/on/down after. In the past reviews here 56 lines are newly muted,
   all "messed up". For CleanListen, CleanRead and CleanStream: the screw phrases.
   `test_reports_dec10.py`, `test_tracker_subtitles.py`.
+- Burned and rotting bodies are gore, "son of a" goes with its swear, and a line the review
+  adds says its filter (1.18.194, 2026-12-10). Gore (the owner: "Yes, after my scan", "Yes,
+  build and test"): Qwen 3.5 was run on the 170 gore scenes Claude had judged (24 real, one of
+  them mislabelled; 146 not). The 2026-12-08 score ("100 of 146 false ones cut") hadn't counted
+  the verdict's `medical`, which `decide_picture_scenes` drops with Medical off: counted as the
+  app decides, none of the 146 was cut, and the weak spot was real gore (8 of 23 cut, 9 offered
+  unticked, 6 missed), mostly charred bodies and rotting remains ticked "none of these".
+  `ai.GORE_SEEN` has "a burned or charred body or body part" and "a decomposed or rotting
+  body" (`GORE_BURNED`, counted as Gore; `GORE_SAID` takes charr/rott/decay), and the question
+  says a burned object with no body, old dry bones in the ground and an ancient mummy are
+  neither. After: 12 of 23 cut, 6 offered, 5 missed; of the 146, four wrongly cut (a burned
+  shoe and bag, old bones in dirt, a clothed body, beetles on burned remains) and two shot men
+  called blood (right, and only cut with Graphic ticked). Thinking (the Play chat's idea, the
+  owner: "yes"): `chat(think=True)` and `second_look` asking a can't-tell scene again
+  (`THINK_AGAIN`, `_verdict`) are built but off: 23 scenes at a median 95 s each (39 minutes),
+  no real scene gained and 5 real ones offered before became a plain no. Words (the owner, of
+  "You son of a b****" with only the last word starred: "Son of a need muted as well (when used
+  as profanity)"): `cvcore.son_of` puts "son(s) of a" and "sons of" into the mute of the b-word
+  after them (35 past lines here; "son of a preacher man", "the Son of God", "son of a d***
+  fool" unchanged). For CleanListen, CleanRead and CleanStream too (`WAITING_ON_CLEANLISTEN`).
+  The review (the owner, of four lines of one woman's love letter to another shown only as
+  "Found by AI": "you need to mark things like this better ... this is 2 woman and its not
+  flagged that way"): `cc.REVIEW_TYPES`, `review_types(opts)`: each missed line and scene gets a
+  "type", one of the dialogue filters ticked, and two men's or two women's romance is samesex
+  with a "why" that says who it's between. `apply_review` gives the line `types` [filter,
+  "claude"] (so it's under that filter's heading with both chips) and a scene
+  `review_scene_kind` ("Same-sex romance" or the filter's label, then "Found by AI"). Reviews
+  made before are unchanged until "Review everything again". Not tried with a real Claude
+  answer. `test_think_again.py`, `test_review_types.py`, `test_reports_dec10.SonOfA`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them
