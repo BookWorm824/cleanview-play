@@ -211,6 +211,9 @@ touch", then "keeping clean view as a save program only add a play now feature f
   cleaning…" card is on the Save to step, which Play never shows (`render(copy_only=)` unused);
   its box titles say "CleanView"; the render conflict kept Play's "CleanView report" heading;
   `test_copy_only.test_button_to_page` is skipped.
+  And 1.18.190 (still 1.0.105): short hair alone isn't a man (`WHO_HOW`), and CLIP's guess at a
+  couple (`clip_who`) needs 0.7 for two men or two women (`CLIP_WHO_SURE`), 0.5 for man & woman.
+  Labels only; nothing is scanned again.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2373,6 +2376,24 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   woman's voice are heard (`picture_voices`). None of the changed lines in those past scans is
   near a same-sex line or scene (they had few labels; hearing-impaired subtitles have more).
   `test_voice_labels.py`.
+- Couples taught from the past scans (1.18.190, 2026-12-10; the owner sent two videos of men with
+  long hair, then "yes teach and i will find more"). Every kiss and bed scene in the 400 past
+  scans here called two men or two women by the AI on this PC (11) was looked at on its contact
+  sheets: all were a man and a woman. Six were The Resident's Mina, a woman with very short hair,
+  kissing a man ("two men"); one a woman with long curly hair and an older man, four couples in
+  bed ("two women"/"two men"). Claude never got one wrong (every "two men"/"two women" in its
+  saved answers is a real couple), and since 1.18.187 its "man & woman" replaces such a label;
+  the fix is for the AI on this PC. The closer look's `WHO_HOW` now also says short hair alone
+  isn't a man (make-up and earrings as clues, each of the two looked at on their own). The
+  picture AI's who-guess when the closer look didn't say (`clip_who`, `CLIP_WHO_SURE`): on the
+  159 man & woman scenes its "a man and a woman kissing" averaged about 0.3, so over the old 0.5
+  it called 11 of them same-sex (5 of the 11 wrong ones); same-sex now needs 0.7, man & woman
+  0.5, else no who (the stricter kiss setting, as before). Of the 248 kiss/bed finds in those
+  scans it now calls 4 same-sex, none a couple (two men fighting, a man at a door, a woman asleep,
+  two men face to face; all ruled out by Claude). No real same-sex kiss is in the picture scans
+  here, so a taught who-check (on the picture AI's view, like `picture_taught.json`) couldn't be
+  made: it needs pictures of both. The closer look's new words weren't tried on the graphics
+  card. `test_couple_who.py`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

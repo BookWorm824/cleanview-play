@@ -4905,6 +4905,25 @@ def picture_wanted(o):
     return "\n".join("- " + t for t in out)
 
 
+# Who a couple is from the picture AI's three descriptions alone, when the closer look didn't
+# say (1.18.189, 2026-12-10; the owner: "yes teach"). On the 159 kisses and bed scenes of a man
+# and a woman in the past scans here (Claude's label, and the 11 the AI on this PC called two
+# men or two women, each looked at), the descriptions gave "a man and a woman kissing" only
+# about 0.3 on average: over 0.5, 11 of them would have been called same-sex (5 of the 11
+# wrong ones); over 0.7, one, two men face to face that Claude said weren't kissing at all.
+CLIP_WHO_SURE = {"mf": 0.5, "mm": 0.7, "ff": 0.7}
+
+
+def clip_who(scores):
+    """"mf", "mm", "ff" or "?" from {"kiss_mf": p, "kiss_mm": p, "kiss_ff": p}: the likeliest,
+    when it's sure enough (CLIP_WHO_SURE)."""
+    if not scores:
+        return "?"
+    w, pw = max(scores.items(), key=lambda kv: kv[1])
+    w = w.replace("kiss_", "")
+    return w if pw >= CLIP_WHO_SURE.get(w, 1.1) else "?"
+
+
 def couple_as_seen(kinds, finds):
     """A kiss or intimate scene the AI on this PC called two men or two women, confirmed by
     Claude, ChatGPT or Gemini's look at the picture: who the couple is as their finds say
@@ -5698,10 +5717,8 @@ def decide_picture_scenes(cands, o, have_ai):
             # werent", then "Drop the taught ones")
             continue
         who = v.get("who", "?") if v else "?"
-        if who == "?" and c.get("who"):
-            w, pw = max(c["who"].items(), key=lambda kv: kv[1])
-            if pw >= 0.5:
-                who = w.replace("kiss_", "")
+        if who == "?":
+            who = clip_who(c.get("who"))
         level = v.get("level", "?") if v else "?"
         checked = bool(v) and not v.get("error") and not v.get("unclear")
         # "so only cut if you tick it", not "so left unticked": it reads true once she ticks

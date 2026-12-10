@@ -1063,9 +1063,16 @@ _YES = {"type": "object", "properties": {"see": {"type": "string"}, "yes": {"typ
 # Long hair alone isn't a woman (1.18.96; the owner, 2026-11-14: "one thing clean view
 # struggles with is men with long hair. it says same sex when they are with women", "i mean long
 # hair in general"; Selena's two kisses with Chris were "two women")
-WHO_HOW = (" Long hair alone does not make someone a woman: many men have long hair. Look at "
-           "the face (a beard, stubble, the jaw, the brow), the build, the chest and the "
-           "clothes. If you can't tell whether one of them is a man or a woman, answer unclear.")
+# And short hair alone isn't a man (1.18.189, 2026-12-10; the owner: "yes teach"): the 11
+# kisses and bed scenes in the past scans here that the AI on this PC called two men or two
+# women were all a man and a woman, 6 of them The Resident's Mina, a woman with very short
+# hair, kissing a man ("two men"); the others a woman with long curly hair and an older man,
+# and couples in bed ("two women").
+WHO_HOW = (" Long hair alone does not make someone a woman: many men have long hair. Short "
+           "hair alone does not make someone a man: many women have very short or shaved "
+           "hair. Look at the face (a beard, stubble, the jaw, the brow, make-up, earrings), "
+           "the build, the chest and the clothes, and look at each of the two on their own. "
+           "If you can't tell whether one of them is a man or a woman, answer unclear.")
 LOOK = {
     "kiss": ("Question: are two people kissing on the lips? If yes, who is kissing (a man and a "
              "woman, two men, two women), and is it a light kiss (a short peck) or a passionate "
