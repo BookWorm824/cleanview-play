@@ -216,7 +216,9 @@ touch", then "keeping clean view as a save program only add a play now feature f
   Labels only; nothing is scanned again.
   CleanView 1.18.191 merged (1.0.106): a vet operating on or treating a living animal is Medical
   (`ai.MEDICAL_ASK`, `cc.PIC_RULES`, `PIC_TEXT`/`OPT_TEXT`); meat at a butcher's or in a kitchen
-  isn't. Wording only; nothing is scanned again.
+  isn't. Wording only; nothing is scanned again. And 1.18.192 (still 1.0.106): a regular dentist
+  visit stays (a little blood on teeth, gums or cotton isn't "blood", `LOOK["gore"]`); a lot of
+  blood at a dentist's is Medical (`MEDICAL_ASK`); the numbing shot is still a medical needle.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2405,6 +2407,15 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `OPT_TEXT`). The start page's label is unchanged. Her clips (Facebook, Instagram) are listed in
   `training\couples\clips to look at.txt` beside the repo; none opened yet (the built-in
   browser needs each site approved once in the Claude app on the PC). `test_medical.AnimalsToo`.
+- A regular dentist stays (1.18.192, 2026-12-10; the owner, after a dentist clip: "if its just
+  regular dentist it can stay. if there is lots of blood and medical is ticked it should be
+  cut"). The closer look's gore checklist doesn't take a little blood on teeth, gums or cotton
+  at a dentist's as "blood" (`LOOK["gore"]`), and a dentist's chair is a medical setting
+  (`MEDICAL_ASK`), so a lot of blood there is Medical, not Graphic violence; Claude, ChatGPT and
+  Gemini are told the same (`cc.PIC_RULES`), and the wanted text (`PIC_TEXT`, `OPT_TEXT`). The
+  dentist's numbing shot is still a medical needle (the needle check, `LOOK["drugs"]`, as
+  before). A vet's checkup was never Medical (only operating, wounds, needles).
+  `test_medical.TheDentist`.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

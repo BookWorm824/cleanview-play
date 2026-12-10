@@ -1048,9 +1048,12 @@ def gore_level(answer):
 # Medical gore is its own filter (1.18.62, the owner: "a lot of the gore that gets flagged is
 # medical"; autopsies too, which only adults keep): the same look says where it is. A vet
 # operating on an animal counts (1.18.191, 2026-12-10; the owner, of a vet getting a dog ready
-# for an operation: "yes. it should count").
+# for an operation: "yes. it should count"). A dentist doesn't, unless there's a lot of blood
+# (1.18.192; the owner: "if its just regular dentist it can stay. if there is lots of blood and
+# medical is ticked it should be cut").
 MEDICAL_ASK = ("Also answer \"medical\": true if it is in a medical setting: an operating room, "
-               "a hospital, an ambulance or doctor's office, a morgue or an autopsy table, or a "
+               "a hospital, an ambulance or doctor's office, a dentist's chair, a morgue or an "
+               "autopsy table, or a "
                "doctor, nurse or medic treating, stitching or examining a wound (people in "
                "scrubs, surgical gloves or masks); a vet operating on or treating a living "
                "animal counts too. False for a crime scene, a fight or an attack, even with "
@@ -1113,7 +1116,9 @@ LOOK = {
              "blood and drapes. A stump where a limb was cut off counts as \"a severed or "
              "mangled body part\". A bruise, rash or red skin is not blood. Not blood either: a "
              "dark red object, raw meat being cut or cooked (a butcher chopping meat, a "
-             "kitchen, a deli counter). " + MEDICAL_ASK,
+             "kitchen, a deli counter). At a dentist's, a little blood on the teeth, gums or "
+             "cotton is not \"blood\": tick it there only when there is a lot of blood. "
+             + MEDICAL_ASK,
              {"type": "object", "properties": {
                  "see": {"type": "string"},
                  "visible": {"type": "array", "items": {"type": "string", "enum": GORE_SEEN}},

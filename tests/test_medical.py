@@ -196,5 +196,20 @@ class AnimalsToo(unittest.TestCase):
         self.assertIn("a vet operating on a pet counts", engine.picture_wanted(o))
 
 
+class TheDentist(unittest.TestCase):
+    """A regular dentist stays; a lot of blood at a dentist's is Medical (1.18.192; the owner: "if
+    its just regular dentist it can stay. if there is lots of blood and medical is ticked it
+    should be cut")."""
+
+    def test_every_reader_is_told(self):
+        import cleanview_ai as ai
+        import cleanview_claude as cc
+        self.assertIn("At a dentist's, a little blood", ai.LOOK["gore"][0])
+        self.assertIn("a dentist's chair", ai.MEDICAL_ASK)
+        self.assertIn("only a lot of blood at a dentist's is medical", cc.PIC_RULES)
+        o = engine.full_opts({"medical": True})
+        self.assertIn("a lot of blood at a dentist's does", engine.picture_wanted(o))
+
+
 if __name__ == "__main__":
     unittest.main()
