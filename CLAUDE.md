@@ -232,6 +232,9 @@ touch", then "keeping clean view as a save program only add a play now feature f
   CleanView 1.18.195 merged (1.0.108): Save's Picture and File size ovals lit like the ages
   (`_save_choices`). Play's review has neither, so nothing shows; `test_ovals_highlighted` is
   skipped with the other review-page save tests. Merged to keep CleanView.pyw in step.
+  CleanView 1.18.196 merged too (still 1.0.108, unreleased then): "single-sex" and "mixed-sex"
+  (schools, dorms) aren't sex talk (`LINE_WORDS["sexref"]`'s lookbehinds), so Play doesn't mute
+  them. Words only; `tests/test_reports_dec12.py`.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2489,6 +2492,14 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `review_scene_kind` ("Same-sex romance" or the filter's label, then "Found by AI"). Reviews
   made before are unchanged until "Review everything again". Not tried with a real Claude
   answer. `test_think_again.py`, `test_review_types.py`, `test_reports_dec10.SonOfA`.
+- "single-sex" isn't sex talk (1.18.196, 2026-12-12; her laptop report of Criminal Minds S3E1,
+  adults: "DORMS ARE STILL SINGLE-SEX." had "sex" muted). `LINE_WORDS["sexref"]`'s plain "sex"
+  now also skips "single", "mixed", "one" (space or hyphen) and "same-", "opposite-" before it
+  (it already skipped "same ", "opposite ", "your", "the fair"...). `test_reports_dec12`. That
+  report (61 min: reading the dialogue 27.6 for 971 lines, 1.7 s a line against Tuesday's 2.7)
+  still had 55% of qwen3.5:9b on her 6 GB card after she turned off Chrome's graphics
+  acceleration, so the speed-up most likely came from fewer ticked filters (adults: fewer
+  lines flagged, each of which gets a second one-line question), not more room on the card.
 - The save choices stand out (1.18.195, 2026-12-12; the owner: "on the new save features i want
   to highlight the ovals a bit the gentle clean and compress", then "do the ovals"). Beside Save,
   "Picture" and "File size" are drawn like the ages on the start page: a whiter tray

@@ -2877,6 +2877,11 @@ LINE_WORDS = {   # only phrases that are hard to mistake
     "sexref": re.compile(r"\b((?<!your )(?<!our )(?<!her )(?<!his )(?<!fair )(?<!fairer )"
                          r"(?<!weaker )(?<!gentle )(?<!opposite )(?<!same )(?<!other )(?<!my )(?<!marvelous )"
                          r"(?<!stronger )"
+                         # Criminal Minds S3E1 (1.18.196): "DORMS ARE STILL SINGLE-SEX." had
+                         # "sex" muted; nor "mixed-sex", "same-sex" (its own filter),
+                         # "opposite-sex"
+                         r"(?<!single )(?<!single-)(?<!mixed )(?<!mixed-)(?<!same-)"
+                         r"(?<!opposite-)(?<!one-)(?<!one )"
                          # Christy (1.18.133): "each grade together regardless of sex"
                          r"(?<!regardless of )(?<!irrespective of )(?<!of either )"
                          r"(?<!of each )(?<!age and )(?<!age or )(?<!race and )"
