@@ -3086,11 +3086,15 @@ class App(tk.Tk):
         row = tk.Frame(parent, bg=BG)
         row.pack(fill="x")
         tk.Label(row, text="Picture", bg=BG, fg=INK, font=(HEAD, 10)).pack(side="left")
-        look.Segmented(row, self.PICTURE_CHOICES, self.picture_var, size=9,
+        # both ovals stand out like the ages': a whiter tray with an edge, the chosen one lit
+        # green (1.18.195; the owner: "on the new save features i want to highlight the ovals
+        # a bit the gentle clean and compress")
+        lit = dict(tray=AGE_TRAY, dim=AGE_TEXT, edge=LINE, on=ACCENT, on_ink="#FFFFFF")
+        look.Segmented(row, self.PICTURE_CHOICES, self.picture_var, size=9, **lit,
                        command=self._picture_changed).pack(side="left", padx=(self._px(8),
                                                                               self._px(28)))
         tk.Label(row, text="File size", bg=BG, fg=INK, font=(HEAD, 10)).pack(side="left")
-        look.Segmented(row, self.SIZE_CHOICES, self.size_var, size=9,
+        look.Segmented(row, self.SIZE_CHOICES, self.size_var, size=9, **lit,
                        command=self._size_changed).pack(side="left", padx=(self._px(8), 0))
         self.save_how_lbl = tk.Label(parent, text="", bg=BG, fg=MUTED, font=(FONT, 9),
                                      justify="left", anchor="w", wraplength=wrap_width(860))

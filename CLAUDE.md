@@ -229,6 +229,9 @@ touch", then "keeping clean view as a save program only add a play now feature f
   say their filter (`cc.review_types`; 4-item tuples, which only `apply_review` reads: Play's
   own files read neither them nor scene kinds), and `THINK_AGAIN` (off) for a second look with
   thinking on, which Play's idea 4 asked for: tried on the card there, no real scene gained.
+  CleanView 1.18.195 merged (1.0.108): Save's Picture and File size ovals lit like the ages
+  (`_save_choices`). Play's review has neither, so nothing shows; `test_ovals_highlighted` is
+  skipped with the other review-page save tests. Merged to keep CleanView.pyw in step.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2486,6 +2489,18 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `review_scene_kind` ("Same-sex romance" or the filter's label, then "Found by AI"). Reviews
   made before are unchanged until "Review everything again". Not tried with a real Claude
   answer. `test_think_again.py`, `test_review_types.py`, `test_reports_dec10.SonOfA`.
+- The save choices stand out (1.18.195, 2026-12-12; the owner: "on the new save features i want
+  to highlight the ovals a bit the gentle clean and compress", then "do the ovals"). Beside Save,
+  "Picture" and "File size" are drawn like the ages on the start page: a whiter tray
+  (`AGE_TRAY`) with a thin `LINE` edge, the choices not chosen in `AGE_TEXT`, the chosen one
+  lit in `ACCENT` with white writing (`_save_choices`). `test_save_choices.test_ovals_highlighted`.
+  Also tested that day and left out, nothing changed: for her laptop (GTX 1660 Ti, 6 GB; her
+  Criminal Minds S1E11 took 80 min, reading the dialogue 39.8 and each conversation 11.1, with
+  only 55% of qwen3.5:9b on its card), qwen3.5:4b (about 4 GB, all on the card) matched it on
+  the 170 gore scenes (13 real cut of 23, 8 of 146 wrongly, ~1.4 s a scene) but on the 8-episode
+  dialogue test muted 250 ordinary lines (243 with the line reader's old strict wording) against
+  9b's 12; qwen3:8b with today's reading took 72 min here and muted 143. So 9b reads the
+  dialogue everywhere.
 - "Claude's findings on this video" (the Ask tab, 1.18.23, the tester: it had every movie he'd
   done) writes `Findings for this video.csv` with only the videos on the review page
   (`learn.findings_rows(videos)`/`write_findings`); `claude_findings.csv` still has them

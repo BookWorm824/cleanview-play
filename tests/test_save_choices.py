@@ -83,6 +83,20 @@ class SaveChoices(unittest.TestCase):
         self.assertRegex(said, r"Smaller \(compressed\) would save about \d+ MB here")
 
     @unittest.skip("CleanView Play saves no copy: no Picture or File size beside Play now")
+    def test_ovals_highlighted(self):
+        # 1.18.195 (the owner: "i want to highlight the ovals a bit the gentle clean and
+        # compress", then "do the ovals"): lit like the ages, the chosen one green
+        self.open()
+        segs = [w for w in every(self.app, ui.look.Segmented)
+                if w.var in (self.app.picture_var, self.app.size_var)]
+        self.assertEqual(len(segs), 2)
+        for seg in segs:
+            self.assertEqual(seg._on, ui.ACCENT)
+            self.assertEqual(seg._on_ink, "#FFFFFF")
+            self.assertEqual(seg._tray, ui.AGE_TRAY)
+            self.assertEqual(seg._edge, ui.LINE)
+
+    @unittest.skip("CleanView Play saves no copy: no Picture or File size beside Play now")
     def test_what_each_costs_or_saves(self):
         self.open()
         self.app.picture_var.set("gentle")
