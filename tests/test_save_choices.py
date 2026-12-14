@@ -97,6 +97,17 @@ class SaveChoices(unittest.TestCase):
             self.assertEqual(seg._edge, ui.LINE)
 
     @unittest.skip("CleanView Play saves no copy: no Picture or File size beside Play now")
+    def test_where_between_the_buttons(self):
+        # 1.18.198 (the owner: the save choices "are blocking the finished screen"): "Saves
+        # to" is beside the buttons, not a row of its own, so the list keeps more room
+        self.open()
+        self.assertIs(self.app.space_lbl.master, self.app.footer)
+        self.assertIn("Saves to", self.app.space_lbl.cget("text"))
+        changes = [w for w in every(self.app.footer, tk.Widget)
+                   if w.winfo_class() == "TButton" and w.cget("text") == "Change…"]
+        self.assertEqual([w.master for w in changes], [self.app.footer])
+
+    @unittest.skip("CleanView Play saves no copy: no Picture or File size beside Play now")
     def test_what_each_costs_or_saves(self):
         self.open()
         self.app.picture_var.set("gentle")

@@ -244,6 +244,10 @@ touch", then "keeping clean view as a save program only add a play now feature f
   (`learn.slow_openings`). Play's `SHOWN` update note, `OPEN_THESE` and `hand_over` kept. Checked
   for the logo: the main window, the player window and Cleaned before (`set_icon`), the Ask box
   (transient, the default icon), the shortcuts, Open with (`icon_file`) and the .exe.
+  CleanView 1.18.198 merged (1.0.110): Save's "Saves to" and "Change..." moved into the footer's
+  button row (`_save_where`). Play's review footer kept as it was ("Play now", no `_save_where`
+  call there); the copy-only page's call stays (Play never shows it). `test_where_between_the_buttons`
+  is skipped with the other review-page save tests. Merged to keep CleanView.pyw in step.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2501,6 +2505,16 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `review_scene_kind` ("Same-sex romance" or the filter's label, then "Found by AI"). Reviews
   made before are unchanged until "Review everything again". Not tried with a real Claude
   answer. `test_think_again.py`, `test_review_types.py`, `test_reports_dec10.SonOfA`.
+- More room for the review list (1.18.198, 2026-12-14; the owner, of the save choices: "but
+  they are blocking the finished screen", on her laptop). "Saves to … / About 391 MB · free
+  there" and "Change…" moved from their own row above the buttons to between "Send what we
+  refined…" and "Save clean copy" (`_save_where`, packed after the buttons so they keep their
+  room; the path is cut to 30 characters there, `space_lbl.short`); the copy-only page too.
+  One row less at the bottom. `test_save_choices.test_where_between_the_buttons`. Asked the
+  same day whether the progress page's "starting the same videos again skips the steps
+  already done" is still right: yes (pictures.json, the transcript, speakers.json and the
+  sound are kept per video; every local AI answer in ai_answers and every Claude/ChatGPT one
+  in answers).
 - Every click shows the opening box, the box shows the logo, and openings are timed (1.18.197,
   2026-12-14; the owner, of 2026-12-13 on her laptop, with a screen recording: three
   double-clicks gave only "the blue spinning thing", the fourth the box, which said "Opening"
