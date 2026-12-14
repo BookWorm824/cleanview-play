@@ -235,6 +235,15 @@ touch", then "keeping clean view as a save program only add a play now feature f
   CleanView 1.18.196 merged too (still 1.0.108, unreleased then): "single-sex" and "mixed-sex"
   (schools, dorms) aren't sex talk (`LINE_WORDS["sexref"]`'s lookbehinds), so Play doesn't mute
   them. Words only; `tests/test_reports_dec12.py`.
+  CleanView 1.18.197 merged (1.0.109; the owner, in the Save chat: "all logo on all placed used
+  on all apps need to be checked"): the opening box sets the taskbar name before its window
+  (`launcher.own_taskbar_id`) with Play's own `TASKBAR_ID` "BookWorm824.CleanViewPlay", the same
+  as CleanView.pyw's, so its button shows the logo under pythonw.exe too (AVG laptops). A click
+  while another is starting shows the box (`Waiting`), the antivirus check is the saved one while
+  opening (`other_antivirus(wait=False)`), and `opening_log.txt` timings go in reports
+  (`learn.slow_openings`). Play's `SHOWN` update note, `OPEN_THESE` and `hand_over` kept. Checked
+  for the logo: the main window, the player window and Cleaned before (`set_icon`), the Ask box
+  (transient, the default icon), the shortcuts, Open with (`icon_file`) and the .exe.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2492,6 +2501,29 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `review_scene_kind` ("Same-sex romance" or the filter's label, then "Found by AI"). Reviews
   made before are unchanged until "Review everything again". Not tried with a real Claude
   answer. `test_think_again.py`, `test_review_types.py`, `test_reports_dec10.SonOfA`.
+- Every click shows the opening box, the box shows the logo, and openings are timed (1.18.197,
+  2026-12-14; the owner, of 2026-12-13 on her laptop, with a screen recording: three
+  double-clicks gave only "the blue spinning thing", the fourth the box, which said "Opening"
+  for a minute, the fifth opened it; "if its updating and delays the start it needs to say
+  updated with the file counter going up", "otherwise it needs fixed", "when it was doing that
+  it didnt show the logo in the task bar but a file picture", "all logo on all placed used on
+  all apps need to be checked", "send it out"). An update already says "Updating CleanView
+  Save…" with "File 5 of 22" (1.18.128); hers said "Opening", so it wasn't one. In launcher.pyw:
+  a click while another click's CleanView is starting but hasn't written open_pid.txt yet showed
+  nothing; now it shows the box for it (`Waiting`: its pid once written, over when no one holds
+  the locks; the box then closes on a window titled `SHOWN`). The box sets CleanView's
+  `TASKBAR_ID` ("BookWorm824.CleanView", as CleanView.pyw's own_taskbar_id since 1.18.111)
+  before its window, so under pythonw.exe (another antivirus, no CleanView.exe) the taskbar
+  shows its logo, not a blank file. `_own_exe_ok` uses an older antivirus check as it is
+  (`other_antivirus(wait=False)`; asking Windows could take up to 20 s while the box said
+  "Opening"), and `_shortcut_jobs` checks again once CleanView is open. `note_open` writes each
+  step with its time to APP_DATA\opening_log.txt (last ~300 lines): how long Windows took to
+  start Python (`_started_ago`, GetProcessTimes), the box shown and why it closed, starting
+  CleanView's part, the update check. `cleanview_learn.slow_openings()` puts the last 7 days of
+  it in a "CleanView refined" report as "opening" when one was slow (box over `SLOW_OPEN` 20 s,
+  Python's start over `SLOW_START` 8 s, an update check over 20 s, gave up, failed). Not
+  known yet what was slow on her laptop: the next report with a slow opening will say.
+  `test_opening_log`, `test_one_window`; tools/opening_box_check.py passed (12 checks).
 - "single-sex" isn't sex talk (1.18.196, 2026-12-12; her laptop report of Criminal Minds S3E1,
   adults: "DORMS ARE STILL SINGLE-SEX." had "sex" muted). `LINE_WORDS["sexref"]`'s plain "sex"
   now also skips "single", "mixed", "one" (space or hyphen) and "same-", "opposite-" before it

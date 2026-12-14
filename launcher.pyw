@@ -81,9 +81,11 @@ $o
 AV_DAYS = 2           # how long one check is kept
 
 
-def other_antivirus(cache=None):
+def other_antivirus(cache=None, wait=True):
     """The names of another antivirus that is in charge (AVG, Norton...), or [] when it's
-    Windows' own or the check can't tell. Kept AV_DAYS in antivirus.txt."""
+    Windows' own or the check can't tell. Kept AV_DAYS in antivirus.txt. wait=False (while
+    CleanView is opening, 1.18.197): an older check is used as it is, since asking Windows
+    can take up to 20 s; CleanView checks again once it's open (run_app)."""
     import subprocess
     import time
     if os.name != "nt":
@@ -94,7 +96,7 @@ def other_antivirus(cache=None):
     cache = Path(cache or Path(os.environ.get("LOCALAPPDATA") or Path.home())
                  / APP_NAME / "antivirus.txt")
     try:
-        if time.time() - cache.stat().st_mtime < AV_DAYS * 86400:
+        if not wait or time.time() - cache.stat().st_mtime < AV_DAYS * 86400:
             return [n for n in cache.read_text(encoding="utf8").splitlines()[1:] if n]
     except OSError:
         pass
@@ -117,8 +119,9 @@ def other_antivirus(cache=None):
 
 
 def _own_exe_ok():
-    """Whether CleanView's own .exe may be made and used here."""
-    return _smart_app_control_off() and not other_antivirus()
+    """Whether CleanView's own .exe may be made and used here (an older antivirus check is
+    used as it is: this runs while the opening box is up)."""
+    return _smart_app_control_off() and not other_antivirus(wait=False)
 
 
 def _unsign(path):
@@ -385,6 +388,56 @@ APP_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / APP_NAME
 OPENING_NOTE = APP_DATA / "opening.txt"     # what the opening window says (run_app writes it)
 PID_FILE = APP_DATA / "open_pid.txt"         # which process is CleanView, to bring it forward
 _held = []                    # mutexes this process holds until it ends
+# What each opening did and how long it took (1.18.197; the owner, 2026-12-13, on her laptop:
+# three double-clicks gave only "the blue spinning thing", the fourth the box, which said
+# "Opening" for a minute: "if its updating and delays the start it needs to say updated with the
+# file counter going up", "otherwise it needs fixed"). The last OPEN_LOG_KEEP lines; a report
+# carries the slow ones (cleanview_learn.slow_openings).
+OPEN_LOG = APP_DATA / "opening_log.txt"
+OPEN_LOG_KEEP = 300
+
+
+def _started_ago():
+    """Seconds since Windows was asked to start this process: how long Python took to get
+    going (an antivirus looking it over, a PC still starting up). None if unknown."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+        k.GetSystemTimeAsFileTime.argtypes = (ctypes.POINTER(wintypes.FILETIME),)
+        made, ended, kern, user, now = (wintypes.FILETIME() for _ in range(5))
+        if not k.GetProcessTimes(k.GetCurrentProcess(), ctypes.byref(made), ctypes.byref(ended),
+                                 ctypes.byref(kern), ctypes.byref(user)):
+            return None
+        k.GetSystemTimeAsFileTime(ctypes.byref(now))
+
+        def n(ft):
+            return (ft.dwHighDateTime << 32) | ft.dwLowDateTime
+        return max(0.0, (n(now) - n(made)) / 1e7)
+    except Exception:
+        return None
+
+
+def note_open(step):
+    """One line in opening_log.txt: when, which process, what happened. Never stops anything."""
+    try:
+        import time
+        APP_DATA.mkdir(parents=True, exist_ok=True)
+        with open(OPEN_LOG, "a", encoding="utf8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{os.getpid()}] {step}\n")
+        if OPEN_LOG.stat().st_size > OPEN_LOG_KEEP * 160:
+            lines = OPEN_LOG.read_text(encoding="utf8").splitlines()[-OPEN_LOG_KEEP:]
+            OPEN_LOG.write_text("\n".join(lines) + "\n", encoding="utf8")
+    except Exception:
+        pass
+
+
+def _secs(t):
+    return f"{t:.1f} s"
 
 
 def _restarting():
@@ -544,6 +597,8 @@ def start_app():
     """Start CleanView as its own process: as CleanView.exe where it can be (its name in Task
     Manager), else this Python. None if neither started."""
     import subprocess
+    import time
+    t = time.time()
     exe = None
     try:
         if (os.name == "nt" and Path(sys.executable).name.lower() != OWN_EXE.lower()
@@ -553,8 +608,10 @@ def start_app():
         exe = None
     for prog in ([str(exe)] if exe else []) + [sys.executable]:
         try:
-            return subprocess.Popen([prog, str(Path(__file__).resolve()), APP_PART]
+            proc = subprocess.Popen([prog, str(Path(__file__).resolve()), APP_PART]
                                     + sys.argv[1:], cwd=str(HERE))
+            note_open(f"started CleanView's part ({Path(prog).name}) in {_secs(time.time() - t)}")
+            return proc
         except OSError as ex:
             if exe and prog == str(exe):     # blocked after all: don't try it again
                 try:
@@ -590,6 +647,22 @@ class Running:
             return None if ok and code.value == 259 else (code.value or 1)   # 259: STILL_ACTIVE
         except Exception:
             return 1
+
+
+class Waiting:
+    """For a click while an earlier click's CleanView is starting but hasn't written which
+    process it is yet (1.18.197: those clicks showed nothing at all, only a busy cursor). The
+    box follows it: its pid once it's known, and it's over once nobody holds the locks."""
+    pid = None
+
+    def poll(self):
+        if self.pid is None:
+            proc = still_opening()
+            if proc is not None:
+                self.pid = proc.pid
+        if self.pid is not None:
+            return Running(self.pid).poll()
+        return None if exists(ONE_NAME) or exists(OPENING_NAME) else 1
 
 
 def still_opening():
@@ -663,6 +736,24 @@ def _keep_on_top(root):
         pass
 
 
+# The box's own name to the taskbar, CleanView's (CleanView.pyw's TASKBAR_ID), so its button
+# shows the logo the box carries (1.18.197; the owner, 2026-12-13: while it said "Opening" "it
+# didnt show the logo in the task bar but a file picture"). Without one Windows shows the icon
+# of the program it runs under, pythonw.exe on a PC with another antivirus, and finds none.
+TASKBAR_ID = "BookWorm824.CleanViewPlay"   # Play's own (CleanView.pyw's), not CleanView Save's
+
+
+def own_taskbar_id():
+    """Must come before the box's window. True when it was set."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        return ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(TASKBAR_ID) == 0
+    except Exception:
+        return False
+
+
 def splash(child, most=SPLASH_MOST, begin=None):
     """A small "Opening CleanView..." box until CleanView's own window is up (or it has
     stopped, or `most` seconds; while an update is fetched, `UPDATING_MOST`). An update says
@@ -682,6 +773,7 @@ def splash(child, most=SPLASH_MOST, begin=None):
     import time
     import tkinter as tk
     from tkinter import ttk
+    own_taskbar_id()
     root = _new_tk()
     root.title(f"Opening {SHOWN}")   # not CleanView's own title, so bring_forward can't take it
     try:                # the logo for every window of this program, and for this one
@@ -715,8 +807,12 @@ def splash(child, most=SPLASH_MOST, begin=None):
     root.geometry(f"+{(root.winfo_screenwidth() - w) // 2}+"
                   f"{(root.winfo_screenheight() - h) // 2 - 40}")
     state = {"child": child, "started": time.time(), "counting": False}
+    opened = time.time()
+    note_open("box shown")
 
     def shown(proc):
+        if proc.pid is None:
+            return
         try:                       # CleanView's window may come to the front itself
             import ctypes
             for p in family(proc.pid):
@@ -756,7 +852,8 @@ def splash(child, most=SPLASH_MOST, begin=None):
             state["started"] = time.time()
             shown(state["child"])
         proc = state["child"]
-        wins = windows_of(proc.pid)
+        gone = proc.poll()           # first: a Waiting one learns the pid here
+        wins = windows_of(proc.pid) if proc.pid is not None else windows_of(title=SHOWN)
         if wins:                # its window is up: hand it the front, then go
             try:
                 import ctypes
@@ -768,14 +865,21 @@ def splash(child, most=SPLASH_MOST, begin=None):
         except OSError:
             text = ""
         updating = text.startswith(UPDATING)
-        if proc.poll() is not None or wins or \
-                time.time() - state["started"] > (UPDATING_MOST if updating else most):
+        late = time.time() - state["started"] > (UPDATING_MOST if updating else most)
+        if gone is not None or wins or late:
+            note_open(f"box closed after {_secs(time.time() - opened)}: " +
+                      ("CleanView's window is up" if wins else
+                       "CleanView's part stopped" if gone is not None else
+                       "gave up waiting (" + (text or "no note") + ")"))
             bar.stop()
             root.destroy()
             return
         _keep_on_top(root)
         if text and text != state.get("note"):
             state["note"] = text
+            step = re.search(r"\((\d+) of \d+\)\s*$", text)
+            if not step or step.group(1) == "0":       # not every file of an update
+                note_open("box says: " + text)
             got = re.search(r"\((\d+) of (\d+)\)\s*$", text) if updating else None
             said.set(re.sub(r"\s*\(\d+ of \d+\)\s*$", "", text) if got else text)
             title.set(f"{UPDATING} {SHOWN}\u2026" if updating else f"Opening {SHOWN}\u2026")
@@ -1136,9 +1240,14 @@ def name_shortcuts(here=None):
 
 
 def _shortcut_jobs():
-    """The shortcut's name, then its icon (one after the other: the icon finds either name)."""
+    """The shortcut's name, then its icon (one after the other: the icon finds either name);
+    and the antivirus check, if it's old (not while opening: it can take 20 s)."""
     name_shortcuts()
     new_icon_on_shortcuts()
+    try:
+        other_antivirus()
+    except Exception:
+        pass
 
 
 # ---------- each step of opening CleanView, with its time (Play 1.0.100) ----------
@@ -1189,8 +1298,13 @@ def note_time(what, fresh=False):
 
 def run_app():
     """The part that is CleanView: one at a time, look for an update, then open the window."""
+    import time
     restart = _restarting()
+    ago = _started_ago()
+    note_open("CleanView's part began" + (f", {_secs(ago)} after Windows was asked to start it"
+                                           if ago is not None else ""))
     if not hold(ONE_NAME, wait=RESTART_WAIT if restart else 3):
+        note_open("another CleanView was already open: brought it forward")
         bring_forward()                     # two clicks a moment apart: the other one won
         return
     try:
@@ -1201,11 +1315,15 @@ def run_app():
     note_time("the program part is running" + (" (after an update)" if restart else ""),
               fresh=restart)
     note = new = None
+    t = time.time()
     try:
         new = update()
         if new:
             note = f"{SHOWN} was updated to version {new}."
+        note_open(f"looked for an update in {_secs(time.time() - t)}: " +
+                  (f"updated to {new}" if new else "none"))
     except Exception as ex:  # never block the app over an update problem
+        note_open(f"looking for an update failed after {_secs(time.time() - t)}: {ex}")
         try:
             (HERE / "update_error.txt").write_text(str(ex), encoding="utf8")
         except Exception:
@@ -1220,6 +1338,7 @@ def run_app():
         runpy.run_path(str(HERE / "launcher.pyw"), run_name="__main__")
         return
     opening(f"Opening {SHOWN}\u2026")
+    note_open("opening CleanView's window")
     import threading
     threading.Thread(target=_shortcut_jobs, daemon=True).start()
     sys.argv = [str(HERE / "CleanView.pyw")]
@@ -1231,16 +1350,21 @@ def clicked():
     """The part started from the Start menu: if CleanView is already open (or opening), bring
     it forward and stop; otherwise start CleanView and show "Opening CleanView..." until its
     window is up. False: CleanView couldn't be started apart, so run it here as before."""
+    ago = _started_ago()
+    note_open("clicked" + (f", {_secs(ago)} after Windows was asked to start it"
+                           if ago is not None else ""))
     if not _restarting() and (exists(ONE_NAME) or not hold(OPENING_NAME)):
-        if not bring_forward():
+        if bring_forward():
+            note_open("CleanView was already open: brought it forward")
+        else:
             # no window yet: the one started before is still updating or opening, so say so
-            # again instead of only a busy cursor (the owner, 2026-11-17)
-            proc = still_opening()
-            if proc is not None:
-                try:
-                    splash(proc)
-                except Exception:
-                    pass
+            # again instead of only a busy cursor (the owner, 2026-11-17); also before it has
+            # said which process it is (1.18.197: then nothing showed at all)
+            note_open("another click's CleanView is still opening: showing its box")
+            try:
+                splash(still_opening() or Waiting())
+            except Exception as ex:
+                _box_failed(ex)
         return True
     note_time("clicked: the opening part is running", fresh=True)
     try:

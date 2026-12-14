@@ -897,6 +897,34 @@ def write_findings(path, videos=None):
     return len(rows)
 
 
+OPEN_LOG = APP_DATA / "opening_log.txt"     # the launcher's note of each opening (1.18.197)
+SLOW_OPEN = 20         # seconds: an opening this slow is worth a look
+SLOW_START = 8         # seconds Windows took to start Python before it could do anything
+
+
+def slow_openings(days=7, most=150):
+    """The opening log's lines from the last `days`, when one of those openings was slow or
+    went wrong (the owner, 2026-12-13: clicks that showed nothing, a box that said "Opening"
+    for a minute); else []. For the report she sends."""
+    import time
+    try:
+        lines = OPEN_LOG.read_text(encoding="utf8").splitlines()
+    except OSError:
+        return []
+    since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - days * 86400))
+    lines = [ln for ln in lines if ln[:19] >= since]
+
+    def slow(ln):
+        m = re.search(r"(?:box closed after|in) (\d+(?:\.\d+)?) s", ln)
+        if m and float(m.group(1)) >= SLOW_OPEN:
+            return True
+        m = re.search(r"(\d+(?:\.\d+)?) s after Windows was asked", ln)
+        if m and float(m.group(1)) >= SLOW_START:
+            return True
+        return bool(re.search(r"gave up|failed|stopped|still opening", ln))
+    return lines[-most:] if any(slow(ln) for ln in lines) else []
+
+
 def export_refined(analyses, chat=None, dest_dir=None):
     """Everything about how these videos were refined, to send in: what each
     checker found, what Claude/ChatGPT said, what was changed (by hand or
@@ -931,6 +959,9 @@ def export_refined(analyses, chat=None, dest_dir=None):
             "dialogue": [[d["s"], d["text"]] for d in st.get("dialogue", [])]})
     out = {"what": "CleanView refined", "date": date.today().isoformat(), "videos": videos,
            "chat": [list(c) for c in (chat or [])]}
+    slow = slow_openings()
+    if slow:
+        out["opening"] = slow      # how CleanView's slow openings went (1.18.197)
     try:
         out["version"] = json.loads((HERE / "version.json").read_text())["version"]
     except Exception:

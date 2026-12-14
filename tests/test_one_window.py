@@ -108,7 +108,11 @@ class WhatAClickDoes(unittest.TestCase):
         os.environ.pop("CLEANVIEW_RESTART", None)
 
     def test_already_open(self):
-        with mock.patch.object(self.lm, "exists", lambda n: n == self.lm.ONE_NAME),                 mock.patch.object(self.lm, "still_opening", lambda: None):
+        def found():
+            self.calls.append("bring_forward")
+            return True                     # its window was there
+        with mock.patch.object(self.lm, "bring_forward", found), \
+                mock.patch.object(self.lm, "exists", lambda n: n == self.lm.ONE_NAME),                 mock.patch.object(self.lm, "still_opening", lambda: None):
             self.assertTrue(self.lm.clicked())
         self.assertEqual(self.calls, ["bring_forward"])
 
@@ -121,10 +125,13 @@ class WhatAClickDoes(unittest.TestCase):
         self.assertEqual(self.calls, ["bring_forward", "splash"])
 
     def test_already_opening(self):
+        # 1.18.197: a click while another is opening shows the box too, even before that one
+        # has said which process it is (the owner's clicks showed only a busy cursor)
         with mock.patch.object(self.lm, "exists", lambda n: False), \
-                mock.patch.object(self.lm, "hold", lambda n, wait=0: False):
+                mock.patch.object(self.lm, "hold", lambda n, wait=0: False), \
+                mock.patch.object(self.lm, "still_opening", lambda: None):
             self.assertTrue(self.lm.clicked())
-        self.assertEqual(self.calls, ["bring_forward"])
+        self.assertEqual(self.calls, ["bring_forward", "splash"])
 
     def test_not_open(self):
         with mock.patch.object(self.lm, "exists", lambda n: False), \
