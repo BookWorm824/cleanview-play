@@ -1035,12 +1035,29 @@ def grab_frames(ffmpeg, path, times, run, lift=False):
 # A clean skeleton, skull or bare bones isn't gore (1.18.193, 2026-12-10; her Bones S1 report:
 # 22 scenes "gore seen - bone showing" of skeletons on the lab table, all unticked by her): only
 # bone sticking out of flesh or a wound is.
+# A nosebleed or a little blood on gauze isn't graphic violence (1.18.200; the owner, 2026-12-14,
+# of X-Men: The Last Stand: "in the movie it had a gauxe on the ground from a blood nose and it
+# cut for graphic violence"). Ticked, "blood" alone doesn't count; a bloody wound still does.
+NOSEBLEED = "a nosebleed, or a little blood on gauze, a tissue, a cloth or a bandage"
+# Graphic violence is someone badly hurt by someone else (the same day: "also it needs to
+# differentiate more. graphic violence is when someone severely hurts someone else"): the look
+# also says how the blood came about. An accident or a small injury is "Blood from accidents",
+# its own box; anything else (illness, a hospital) is offered unticked.
+CAUSES = ["attacked", "minor", "accident", "other", "unclear"]
+CAUSE_ASK = ("Also answer \"cause\", how the blood or injury came about: \"attacked\" if "
+             "someone was badly hurt by another person (shot, stabbed, beaten bloody, killed; "
+             "a murder victim's body or a bloody crime scene counts); \"minor\" for a little "
+             "blood only (a nosebleed, a small cut or scrape, a split lip, a bloody tissue); "
+             "\"accident\" for a crash, a fall, an explosion with no fighting or an animal; "
+             "\"other\" for anything else (an illness, a hospital, an old scar); \"unclear\" "
+             "if you can't tell. ")
 GORE_SEEN = ["blood", "a bloody wound or cut", "open surgery with the inside of the body showing",
              "organs or entrails", "brain", "bone sticking out of a wound or flesh",
              "a severed or mangled body part",
              "a clean skeleton, skull or bare bones (no flesh or blood on them)",
              "a burned or charred body or body part", "a decomposed or rotting body",
-             "a bruise, rash or red mark", "stitches or a closed scar", "none of these"]
+             "a bruise, rash or red mark", "stitches or a closed scar",
+             NOSEBLEED, "none of these"]
 # Burned bodies and rotting remains are gore (1.18.194, 2026-12-10; Qwen 3.5 on 170 scenes
 # Claude had judged: of 23 real gore scenes it cut 8, and most it missed were charred bodies
 # or decayed remains, ticked "none of these" as the list had nothing for them).
@@ -1053,6 +1070,8 @@ def gore_level(answer):
     """"gore", "graphic" or "none" from the checklist (or an older "level" answer)."""
     if "visible" in answer:
         seen = set(answer.get("visible") or [])
+        if NOSEBLEED in seen and not seen & (GORE_INSIDE | {"a bloody wound or cut"}):
+            return "graphic"              # a little blood: kept as blood, its cause says whose
         return "gore" if seen & GORE_INSIDE else "graphic" if seen & GORE_BLOOD else "none"
     return {"insides": "gore", "blood": "graphic"}.get(answer.get("level"), "none")
 
@@ -1134,16 +1153,20 @@ LOOK = {
              "them, \"a decomposed or rotting body\", even in photos or on a lab table. A "
              "burned object with no body (a shoe, a bag, a car) is neither, and nor are old "
              "dry bones in the ground or an ancient wrapped or dried mummy: those are \"a "
-             "clean skeleton, skull or bare bones\". A bruise, rash or red skin is not blood. Not blood either: a "
+             "clean skeleton, skull or bare bones\". A bruise, rash or red skin is not blood. A nosebleed, a bloody nose being "
+             "wiped, or a little blood on gauze, a tissue, a cloth or a bandage (dropped on the "
+             "floor or held to the face) is \"" + NOSEBLEED + "\", not \"blood\", unless a "
+             "bloody wound or a lot of blood is shown too. Not blood either: a "
              "dark red object, raw meat being cut or cooked (a butcher chopping meat, a "
              "kitchen, a deli counter). At a dentist's, a little blood on the teeth, gums or "
              "cotton is not \"blood\": tick it there only when there is a lot of blood. "
-             + MEDICAL_ASK,
+             + CAUSE_ASK + MEDICAL_ASK,
              {"type": "object", "properties": {
                  "see": {"type": "string"},
                  "visible": {"type": "array", "items": {"type": "string", "enum": GORE_SEEN}},
+                 "cause": {"type": "string", "enum": CAUSES},
                  "medical": {"type": "boolean"}},
-              "required": ["see", "visible", "medical"]}),
+              "required": ["see", "visible", "cause", "medical"]}),
     "fight": ("Question: are people clearly fighting, hitting, shooting, or threatening someone "
               "with a weapon? People talking, running, a police officer simply holding a gun "
               "at their side, or a butcher or cook chopping meat with a cleaver or knife is NOT. If it is violent, is it a fight between people who can "
@@ -1339,6 +1362,9 @@ def _verdict(c, a):
         v["who"] = who_seen(WHO_KEY.get(a.get("who"), "?"), see)
     elif c["cat"] == "gore":
         v["level"] = gore_level(a)
+        v["cause"] = a.get("cause") if a.get("cause") in CAUSES else "unclear"
+        seen = set(a.get("visible") or [])
+        v["little"] = NOSEBLEED in seen and not seen & (GORE_INSIDE | {"a bloody wound or cut"})
         v["keep"] = v["level"] != "none"
         v["medical"] = a.get("medical") is True
     elif c["cat"] == "fight":

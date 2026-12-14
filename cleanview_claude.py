@@ -1131,8 +1131,9 @@ PIC_KINDS = ["violence", "graphic violence", "gore", "medical", "disturbing", "n
              "sex", "kissing", "immodest", "smoking", "drinking", "drugs", "christmas",
              "halloween", "birthday", "valentine", "easter", "st patrick's day", "dark magic",
              "magic", "vampires",
-             "rude gesture", "couple affection", "condom", "sexy dancing"]
-VIOLENCE_LEVELS = ["none", "violence", "graphic violence", "gore", "disturbing", "medical"]
+             "rude gesture", "couple affection", "condom", "sexy dancing", "accident blood"]
+VIOLENCE_LEVELS = ["none", "violence", "graphic violence", "gore", "disturbing", "medical",
+                   "accident blood"]
 PIC_SYSTEM = ("You help a family make movies and TV shows fit their standards by cutting scenes. "
               "You look at still frames and report exactly what is shown. Be accurate: flag what "
               "is clearly shown, not what might happen off screen.")
@@ -1146,9 +1147,13 @@ PIC_RULES = (
     "outfit the same way all through the video. Nudity in a statue or painting is nudity in "
     "art: call it that in \"why\". "
     "Violence levels (pick the highest that's shown): \"violence\" = fighting, hitting, "
-    "shooting, threatening with a weapon, without much blood; \"graphic violence\" = blood "
-    "and wounds from violence shown: bloody injuries, a bloody body, a crime-scene body with "
-    "visible blood; "
+    "shooting, threatening with a weapon, without much blood; \"graphic violence\" = "
+    "someone badly hurt by another person, shown: bloody wounds from an attack, a shooting or "
+    "a stabbing, a bloody body, a crime-scene body with visible blood (a nosebleed, a small "
+    "cut or scrape, a split lip or a bloody tissue is not graphic violence: \"violence\" if "
+    "someone did it, otherwise \"accident blood\"); \"accident blood\" = blood or injuries "
+    "from an accident or a minor injury no one caused on purpose (a cut while cooking, a "
+    "nosebleed, a fall, a car crash), never \"graphic violence\" or \"disturbing\"; "
     "\"gore\" = insides on the outside: organs, entrails, brains, bone through skin, "
     "dismemberment, a severed body part; \"medical\" = blood, wounds or insides in a medical "
     "setting, never \"graphic violence\" or \"gore\": surgery, an operating room, an autopsy "
@@ -1162,8 +1167,7 @@ PIC_RULES = (
     "\"disturbing\" = violence outside of combat: "
     "torture, an execution (even a quick shot at someone unarmed, kneeling or held), a "
     "gun held to a child, chaining or drowning someone, cruelty or abuse of someone "
-    "helpless (or an animal), and blood and injuries from an accident (a car crash, a fall), "
-    "which are never \"violence\" or \"graphic violence\". Disturbing needs the cruelty to "
+    "helpless (or an animal), never \"violence\" or \"graphic violence\". Disturbing needs the cruelty to "
     "be happening or threatened to someone who can't fight back: a prison breakout or a "
     "fight between armed men is \"violence\"; when a captive is hit, start where the first "
     "blow lands, not after it. A killing that happens "

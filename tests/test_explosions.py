@@ -103,7 +103,9 @@ class TheTick(unittest.TestCase):
         teens = seg[seg.index('"teens"'):seg.index('"adults"')]
         adults = seg[seg.index('"adults"'):]
         self.assertIn("explosions=False", teens)
+        self.assertIn("accidents=False", teens)
         self.assertIn("explosions=False", adults)
+        self.assertIn("accidents=False", adults)
         self.assertNotIn("explosions", seg[:seg.index('"teens"')])   # young and kids: ticked
 
 

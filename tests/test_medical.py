@@ -29,7 +29,7 @@ class Settings(unittest.TestCase):
                                           "medical": True})["medical"])
 
     def test_medical_alone_needs_the_gore_check(self):
-        o = dict(gore=False, graphic=False, medical=True)
+        o = dict(gore=False, graphic=False, medical=True, accidents=False)
         self.assertIn("gore", engine.needs(o)["clip"])
         self.assertNotIn("gore", engine.needs(dict(o, medical=False))["clip"])
 

@@ -113,7 +113,7 @@ CLEANED_BEFORE_ASK = ("You cleaned {what} before.\n\nPlay {it} clean, with what 
                       "just as {it_is}.")
 OPEN_THESE = APP_DATA / "open_these.json"    # videos sent with "Open with" (launcher.pyw)
 CHIP = {"Nudity": "#B5523B", "Implied": "#C47A5A", "Graphic": "#9A4A2A", "Disturbing": "#5E3A6E", "Sex": "#9A3E66", "Intimate": "#9A3E66", "Kiss": "#B0457A",
-        "Violence": "#7A5A1E", "Explosions": "#7A5A1E", "Gore": "#8E2B2B", "Medical": "#7A4A4A", "Smoking": "#5D6470", "Drinking": "#5D6470",
+        "Violence": "#7A5A1E", "Explosions": "#7A5A1E", "Blood": "#9A4A2A", "Gore": "#8E2B2B", "Medical": "#7A4A4A", "Smoking": "#5D6470", "Drinking": "#5D6470",
         "Drugs": "#5D6470", "Immodest": "#A0663A", "Sexual": "#9A3E66", "Sleeping": "#9A3E66",
         "Same-sex": "#6B4E9B", "Unmarried": "#6B4E9B", "Crude": "#7A6A2E",
         "Bullying": "#8A4B2E", "Coroner": "#6D5A4E", "Disrespect": "#8A4B2E", "Religious": "#3F5F7F", "Rock": "#4F5560", "Rap": "#4F5560",
@@ -151,7 +151,7 @@ FILTER_KEYS = ["swearing", "slurs", "mild", "deity", "minced", "samesexwords", "
                "forensic",
                "bullying", "disrespect", "nudity", "implied", "sex", "immodest", "casual", "kiss_os", "kiss_ss",
                "samesex", "oppsex", "flirt", "violence", "graphic", "gore", "medical", "disturbing",
-               "explosions",
+               "explosions", "accidents",
                "smoking",
                "drinking", "drugs", "drugtalk", "religion", "religion_preach", "religion_anger",
                "religion_prayers", "loudmusic", "holidays",
@@ -177,7 +177,7 @@ PRESETS = {
     "young": dict(_ALL),
     "kids": dict(_ALL, kiss_os="passionate"),
     "teens": dict(_ALL, rude=False, minced=False, crude=False, kiss_os="passionate",
-                  implied=False, explosions=False, **NO_HOLIDAYS),
+                  implied=False, explosions=False, accidents=False, **NO_HOLIDAYS),
     "adults": dict(swearing=True, slurs=True, mild=True, deity=True, minced=False, samesexwords=True,
                    rude=False, sexref=True, crude=False, bullying=False, disrespect=False,
                    forensic=False,
@@ -185,7 +185,7 @@ PRESETS = {
                    implied=False, sex=True, immodest=False, casual=True, kiss_os="passionate",
                    kiss_ss="passionate", samesex=False, oppsex=False, flirt=False, violence=True,
                    graphic=True, gore=True, medical=False, disturbing=True, explosions=False,
-                   smoking=False,
+                   accidents=False, smoking=False,
                    drinking=False,
                    drugs=True, drugtalk=True, religion=False, religion_preach=True,
                    religion_anger=True, religion_prayers=False, loudmusic=False,
@@ -335,7 +335,7 @@ ADD_NAMES = {"loudmusic": "Loud music", "sexref": "Sexual references", "sex": "S
              "oppsex": "Unmarried couples", "samesex": "Same-sex relationships",
              "flirt": "Flirting", "violence": "Violence", "graphic": "Graphic violence",
              "gore": "Gore", "disturbing": "Disturbing", "medical": "Medical scenes",
-             "explosions": "Explosions",
+             "explosions": "Explosions", "accidents": "Blood from accidents",
              "forensic": "Coroner and doctor talk", "bullying": "Bullying",
              "disrespect": "Disrespect", "crude": "Crude humor", "smoking": "Smoking",
              "drinking": "Drinking", "drugs": "Drug use shown", "drugtalk": "Drug talk",
@@ -2424,9 +2424,16 @@ class App(tk.Tk):
             menus=True)
         fold_group("Violence", "warning", [
             ("violence", "Violence  (fights, shootings, attacks)", True),
-            ("graphic", "Graphic violence  (blood, bloody wounds)", True),
+            # someone badly hurt by someone else (1.18.200; the owner: "graphic violence is when
+            # someone severely hurts someone else")
+            ("graphic", "Graphic violence  (someone badly hurt by another person: bloody "
+                        "wounds, bloody bodies)", True),
             ("gore", "Gore  (insides showing: organs, dismemberment)", True),
-            ("disturbing", "Disturbing  (torture, executions, cruelty, bloody accidents)", True),
+            ("disturbing", "Disturbing  (torture, executions, cruelty)", True),
+            # its own line (1.18.200; the owner: "add a tick for just blood from accidents that
+            # is default off for teens adults")
+            ("accidents", "Blood from accidents  (cuts, nosebleeds, falls, crashes: no one "
+                          "hurt on purpose)", True),
             # its own line (1.18.199; the owner: "put the explosion line as its own, default
             # unitcked for teen and adult"); with a fight or shooting it's Violence
             ("explosions", "Explosions  (blasts and things blowing up, with no fighting)", True)])

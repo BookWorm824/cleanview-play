@@ -187,10 +187,16 @@ class ViolenceCalls(unittest.TestCase):
     """The owner (2026-10-30): blood from an accident is Disturbing (The Blind Side's car
     wreck); a killing heard but not seen is Violence (Bambi's mother)."""
 
-    def test_accident_blood_is_disturbing(self):
+    def test_accident_blood_is_its_own_box(self):
+        # was Disturbing; its own box since 1.18.200 (the owner: "add a tick for just blood
+        # from accidents that is default off for teens adults")
         self.assertIn("from an accident", cc.PIC_RULES)
-        self.assertIn("accident", engine.picture_wanted({"disturbing": True}))
-        self.assertIn("accident", engine.OPT_TEXT["disturbing"])
+        self.assertIn("accident blood", cc.VIOLENCE_LEVELS)
+        self.assertIn("accident", engine.picture_wanted({"accidents": True}))
+        self.assertNotIn("accident", engine.picture_wanted({"disturbing": True,
+                                                            "accidents": False}))
+        self.assertNotIn("accident", engine.OPT_TEXT["disturbing"])
+        self.assertIn("accident", engine.OPT_TEXT["accidents"])
 
     def test_off_screen_killing_is_violence(self):
         import inspect

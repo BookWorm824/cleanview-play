@@ -67,7 +67,7 @@ WHOLE_CONVERSATIONS = ("religion",) + HOLIDAYS + MAGIC
 # slang, its own box in the Drugs section; "drugs" is the picture filter)
 LIST_ONLY_KINDS = ("drugtalk",)
 DEFAULTS = {"nudity": True, "implied": False, "sex": True, "violence": True, "gore": True,
-            "graphic": True, "disturbing": True, "medical": None, "explosions": None,
+            "graphic": True, "disturbing": True, "medical": None, "explosions": None, "accidents": None,
             "kiss_os": "off", "kiss_ss": "off", "samesex": False, "casual": False,
             "oppsex": False, "flirt": False, "sexref": False, "immodest": False, "smoking": False,
             "drinking": False, "drugs": False, "drugtalk": False, "crude": False,
@@ -106,6 +106,8 @@ def full_opts(opts=None):
         o["medical"] = bool(o["gore"] or o["graphic"])
     if o.get("explosions") is None:    # from before the Explosions box (1.18.199): as violence was
         o["explosions"] = bool(o["violence"])
+    if o.get("accidents") is None:     # before its own box (1.18.200) they were Disturbing
+        o["accidents"] = bool(o["disturbing"])
     return o
 
 
@@ -149,7 +151,7 @@ def needs(opts):
         clip_cats.append("kiss")
     if o["sex"] or o["samesex"] or o["oppsex"]:
         clip_cats.append("bed")
-    if o["gore"] or o["graphic"] or o["medical"]:
+    if o["gore"] or o["graphic"] or o["medical"] or o["accidents"]:
         clip_cats.append("gore")
     if o["violence"] or o["disturbing"]:
         clip_cats.append("fight")
@@ -3838,6 +3840,14 @@ def picture_voices(scenes, lines, genders):
 # sexy dancing is a sexual reference (1.18.175; the owner: "have sexy dancing under sexual
 # reference instead of immodesty"): found with that box, and on the review page under its heading
 SEXY_DANCING = "Sexual reference \u00b7 sexy dancing"
+# blood the closer look says didn't come from anyone hurting anyone (1.18.200; the owner:
+# "graphic violence is when someone severely hurts someone else")
+NOT_ATTACKED = "blood, but not from anyone being hurt by someone (only cut if you tick it)"
+# Blood from accidents is its own box (1.18.200; the owner: "what if we add a tick for just blood
+# from accidents that is default off for teens adults. so if its a nosebleed or something minor
+# its not ticked"). It used to be Disturbing. Unticked, it's offered unticked.
+ACCIDENT_BLOOD = "Blood from accidents"
+ACCIDENT_KEPT = " (an accident or a small injury, so only cut if you tick it)"
 CAT_LABEL = {"gore": "Graphic violence", "fight": "Violence", "smoking": "Smoking", "drinking": "Drinking",
              "drugs": "Drugs", "immodest": "Immodest clothing", "christmas": "Christmas",
              "halloween": "Halloween", "birthday": "Birthday candles",
@@ -3861,8 +3871,9 @@ GROUP_TEXT = {"swearing": "swear words (strong and moderate)",
               "rude": "rude words kids copy (stupid, dumb, idiot, shut up, fool, loser, "
                       "wimp, weirdo, I hate you, talk to the hand...)"}
 OPT_TEXT = {"graphic": "graphic violence (blood and wounds shown, bloody bodies)",
-            "disturbing": "disturbing violence outside of combat (torture, executions, cruelty) "
-                          "and bloody accident injuries",
+            "disturbing": "disturbing violence outside of combat (torture, executions, cruelty)",
+            "accidents": "blood from accidents and minor injuries (a cut while cooking, a "
+                         "nosebleed, a fall, a car crash: no one hurt on purpose)",
             "explosions": "explosions with no fighting (things blowing up, blasts, fireballs)",
             "nudity": "nudity (private parts actually shown)",
             "implied": "implied nudity (undressed but covered by sheets, towels or the camera)",
@@ -4664,7 +4675,7 @@ WHOLE_SCAN_NOTES = ("Took ", "Checked with", "Nothing picture-related", "The AI 
 
 
 def _bool_filter(k):
-    return (isinstance(DEFAULTS.get(k), bool) or k in ("medical", "explosions")) and \
+    return (isinstance(DEFAULTS.get(k), bool) or k in ("medical", "explosions", "accidents")) and \
         k not in NOT_FILTERS
 
 
@@ -5137,8 +5148,10 @@ def finish_review(st, res, work=None, thumbs=True):
 
 # --- Claude / ChatGPT looking at the picture ----------------------------------
 PIC_TEXT = {"violence": "violence (fighting, shooting, attacks, threatening with a weapon)",
-            "graphic": "graphic violence (blood and wounds shown, bloody bodies, bloody crime "
-                       "scenes)",
+            "graphic": "graphic violence (someone badly hurt by another person: blood and "
+                       "wounds from an attack, a shooting or a stabbing, bloody bodies, bloody "
+                       "crime scenes; not a nosebleed, a small cut or a little blood on gauze "
+                       "or a tissue)",
             "gore": "gore (insides on the outside: organs, entrails, brains, dismemberment)",
             "medical": "medical (blood, wounds or insides in a medical setting: surgery, an "
                        "autopsy or a body on a morgue table, a wound being stitched or treated; "
@@ -5147,8 +5160,10 @@ PIC_TEXT = {"violence": "violence (fighting, shooting, attacks, threatening with
                        "cleaning or drilling teeth with little or no blood doesn't, a lot of "
                        "blood at a dentist's does)",
             "disturbing": "disturbing violence outside of combat (torture, executions, cruelty "
-                          "to the helpless) and blood and injuries from an accident (a car "
-                          "crash, a fall)",
+                          "to the helpless)",
+            "accidents": "accident blood (blood or injuries from an accident or a minor injury "
+                         "no one caused on purpose: a cut while cooking, a nosebleed, a fall, a "
+                         "car crash)",
             "nudity": "nudity (bare breasts, buttocks or genitals actually shown)",
             "implied": "implied nudity (undressed but covered: under sheets, in a towel, bare "
                        "back or shoulders, shower from the shoulders up)",
@@ -5199,6 +5214,7 @@ PIC_LABEL = {"christmas": "Christmas", "halloween": "Halloween", "birthday": "Bi
              "st patrick's day": "St. Patrick's Day", "vampires": "Vampires and werewolves",
              "violence": "Violence", "graphic violence": "Graphic violence", "gore": "Gore",
              "medical": "Medical", "disturbing": "Disturbing", "nudity": "Nudity",
+             "accident blood": ACCIDENT_BLOOD,
              "implied nudity": "Implied nudity", "sex": "Sex scene",
              "immodest": "Immodest clothing", "smoking": "Smoking", "drinking": "Drinking",
              "drugs": "Drugs", "condom": "Condom shown", "sexy dancing": SEXY_DANCING}
@@ -5288,6 +5304,8 @@ def _pic_wanted(f, o):
         return "Implied nudity" if o.get("implied") else None
     if w == "graphic violence":
         return "Graphic violence" if o.get("graphic") else None
+    if w == "accident blood":            # the tick box is "accidents" (1.18.200)
+        return ACCIDENT_BLOOD if o.get("accidents") else None
     if w == "gore":                      # gore is graphic too
         return "Gore" if o.get("gore") else "Graphic violence" if o.get("graphic") else None
     if w == "condom":                    # the tick box is "sexref", as for the word
@@ -5571,7 +5589,7 @@ def look_at_picture(path, work, dur, scenes, o, asr, progress=None, cancel=None,
                 continue                       # goes to the closer look below
             if all(finds[k]["label"] == "Implied nudity" for k in nh):
                 sc["kind"] = ["Implied nudity" if x == "Nudity" else x for x in sc["kind"]]
-        VK = ("Medical", "Violence", "Graphic violence", "Gore", "Disturbing")
+        VK = ("Medical", "Violence", "Graphic violence", "Gore", "Disturbing", ACCIDENT_BLOOD)
         vh = [finds[k]["label"] for k in hit if finds[k]["label"] in VK]
         if vh and sc.get("kind") and all(k in VK for k in sc["kind"]):
             sc["kind"] = sorted(set(vh), key=VK.index, reverse=True)[:2]   # what Claude saw
@@ -5605,15 +5623,17 @@ def look_at_picture(path, work, dur, scenes, o, asr, progress=None, cancel=None,
             dec, why, nud, vio = (tuple(v) + ("none",))[:4]
             if sc.get("kind") == ["Drugs"] and vio == "medical":
                 sc["kind"] = ["Medical"]       # a medical needle, not drug use
-            VK = ("Medical", "Violence", "Graphic violence", "Gore", "Disturbing")
+            VK = ("Medical", "Violence", "Graphic violence", "Gore", "Disturbing", ACCIDENT_BLOOD)
             if sc.get("kind") and all(k in VK for k in sc["kind"]) and vio in (
-                    "none", "violence", "graphic violence", "gore", "disturbing", "medical"):
+                    "none", "violence", "graphic violence", "gore", "disturbing", "medical",
+                    "accident blood"):
                 lab = {"violence": "Violence", "graphic violence": "Graphic violence",
                        "gore": "Gore", "disturbing": "Disturbing",
-                       "medical": "Medical"}.get(vio)
+                       "medical": "Medical", "accident blood": ACCIDENT_BLOOD}.get(vio)
                 want = {"Violence": o.get("violence"), "Graphic violence": o.get("graphic"),
                         "Gore": o.get("gore") or o.get("graphic"),
-                        "Disturbing": o.get("disturbing"), "Medical": o.get("medical")}
+                        "Disturbing": o.get("disturbing"), "Medical": o.get("medical"),
+                        ACCIDENT_BLOOD: o.get("accidents")}
                 if lab == "Gore" and not o.get("gore"):
                     lab = "Graphic violence"
                 if lab is None:
@@ -6079,6 +6099,28 @@ def decide_picture_scenes(cands, o, have_ai):
                         continue
                 elif lvl == "gore" and o["gore"]:
                     label = "Gore"
+                elif lvl == "graphic" and v.get("little") and v.get("cause") == "attacked":
+                    if not o["violence"]:         # a bloody nose from a punch: Violence
+                        continue
+                    label = "Violence"
+                elif lvl == "graphic" and (v.get("cause") in ("accident", "minor")
+                                           or v.get("little") and v.get("cause") == "unclear"):
+                    if not (o["accidents"] or o["graphic"]):
+                        continue
+                    scenes.append({"s": c["s"], "e": c["e"], "kind": [ACCIDENT_BLOOD],
+                                   "why": "blood from an accident or a small injury" +
+                                   ("" if o["accidents"] else ACCIDENT_KEPT) +
+                                   (f" — {v['what']}" if v.get("what") else ""),
+                                   "sure": bool(o["accidents"]) and checked})
+                    continue
+                elif lvl == "graphic" and v.get("cause") == "other":
+                    if not o["graphic"]:          # blood not from an attack: offered, unticked
+                        continue
+                    scenes.append({"s": c["s"], "e": c["e"], "kind": ["Graphic violence"],
+                                   "why": NOT_ATTACKED + (f" — {v['what']}"
+                                                          if v.get("what") else ""),
+                                   "sure": False})
+                    continue
                 elif lvl in ("gore", "graphic") and o["graphic"]:
                     label = "Graphic violence"
                 elif lvl is None and (o["graphic"] or o["gore"] or o["medical"]):
