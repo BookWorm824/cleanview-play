@@ -67,7 +67,7 @@ WHOLE_CONVERSATIONS = ("religion",) + HOLIDAYS + MAGIC
 # slang, its own box in the Drugs section; "drugs" is the picture filter)
 LIST_ONLY_KINDS = ("drugtalk",)
 DEFAULTS = {"nudity": True, "implied": False, "sex": True, "violence": True, "gore": True,
-            "graphic": True, "disturbing": True, "medical": None,
+            "graphic": True, "disturbing": True, "medical": None, "explosions": None,
             "kiss_os": "off", "kiss_ss": "off", "samesex": False, "casual": False,
             "oppsex": False, "flirt": False, "sexref": False, "immodest": False, "smoking": False,
             "drinking": False, "drugs": False, "drugtalk": False, "crude": False,
@@ -104,6 +104,8 @@ def full_opts(opts=None):
         o.update(dict.fromkeys(HOLIDAYS, True))
     if o.get("medical") is None:       # settings from before the Medical box: as gore was
         o["medical"] = bool(o["gore"] or o["graphic"])
+    if o.get("explosions") is None:    # from before the Explosions box (1.18.199): as violence was
+        o["explosions"] = bool(o["violence"])
     return o
 
 
@@ -159,7 +161,7 @@ def needs(opts):
         clip_cats.append("condom")
         clip_cats.append("dancing")  # and sexy dancing (1.18.175; it was immodest clothing)
     lines = [k for k in LINE_KINDS if o[k]]
-    return {"sound": o["violence"] or o["sex"] or o["loudmusic"],
+    return {"sound": o["violence"] or o.get("explosions") or o["sex"] or o["loudmusic"],
             "voices": (o["ai"] or o.get("reader") in CLOUD) and bool(lines),
             "subs": o.get("autosubs", True),
             "nudenet": o["nudity"] or o["sex"] or o["implied"],
@@ -902,6 +904,15 @@ def sub_video(t, ext):
     try:
         v = subliminal.Video.fromname(f"{t[0]}{ext}")
         if isinstance(v, subliminal.Movie):       # read as a movie: its title and year
+            # "X-Men - The Last Stand" was read as "X-Men" with "The Last Stand" as another
+            # name for it, so the first film's subtitles came (3% of words lined up; the
+            # owner, 2026-12-14: "why couldnt it find subtitles"): the whole name, as
+            # "X-Men: The Last Stand"
+            alts = list(getattr(v, "alternative_titles", None) or [])
+            if v.title and alts and re.search(r"\s+-\s+".join(
+                    re.escape(x) for x in [v.title] + alts), t[0], re.I):
+                return subliminal.Movie(v.name, f"{v.title}: " + " - ".join(alts),
+                                        year=v.year)
             return v
     except Exception:
         pass
@@ -1102,11 +1113,67 @@ def remember_show_year(show, why):
         pass
 
 
+# The file's name and year as clues (1.18.199; the owner, 2026-12-14: "it needs to use the title
+# and date as clues", "some titles are written differently"). For a movie, subtitles whose film
+# name and release names share more of the file name's words, and its year, come first: the
+# site's own score wants the title exactly as it has it.
+CLUE_WORDS_SCORE = 60          # as much as the site gives an exact title
+CLUE_YEAR_SCORE = 30           # as much as it gives the year
+CLUE_SKIP = {"the", "a", "an", "of", "and", "in", "on", "to", "for", "at", "by", "with"}
+_CLUE_JUNK = re.compile(r"(?i)\b(?:1080p|720p|480p|2160p|4k|hdr|bluray|blu ray|brrip|bdrip|"
+                        r"dvdrip|webrip|web dl|x264|x265|h264|h265|hevc|aac|ac3|dts|"
+                        r"yify|rarbg|clean|ita|eng)\b")
+
+
+def clue_words(text):
+    """The words of a title or release name that say which film it is."""
+    text = _CLUE_JUNK.sub(" ", re.sub(r"[._\-:]+", " ", str(text or "")))
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in CLUE_SKIP]
+
+
+def near_word(word, words):
+    """Is the word among these, or spelt nearly the same (a misspelt title: "Castel" for
+    "Castle", "Bares" for "Bears")?"""
+    if word in words:
+        return True
+    if len(word) < 4 or word.isdigit():
+        return False
+    import difflib
+    return bool(difflib.get_close_matches(word, [w for w in words if not w.isdigit()], 1, 0.8))
+
+
+def clue_score(sub, video):
+    """How well a movie's subtitles fit the file's name and year: the share of the name's
+    words in the film name and release names, and the year when the name gives one."""
+    stem = re.sub(r"\.[A-Za-z0-9]{2,4}$", "", Path(str(getattr(video, "name", "") or "")).name)
+    year = getattr(video, "year", None)
+    m = re.search(r"\b((?:19|20)\d\d)\b", stem)
+    if not year and m:
+        year = int(m.group(1))
+    want = [w for w in clue_words(stem) if not re.fullmatch(r"(?:19|20)\d\d", w)]
+    if not want:
+        return 0
+    rel = getattr(sub, "releases", None) or getattr(sub, "release", None) or \
+        getattr(sub, "filename", None) or ""
+    if not isinstance(rel, str):
+        rel = " ".join(map(str, rel))
+    have = set(clue_words(f"{getattr(sub, 'movie_name', '') or ''} "
+                          f"{getattr(sub, 'series', '') or ''} {rel}"))
+    score = round(CLUE_WORDS_SCORE * sum(near_word(w, have) for w in want) / len(want))
+    got = _sub_year(sub)
+    if year and (got == year or re.search(rf"\b{year}\b", rel)):
+        score += CLUE_YEAR_SCORE
+    return score
+
+
 def hi_first_score(sub, video, **kwargs):
     """The site's score, with a hearing-impaired set for the right one put ahead of every
-    regular set, and the show remembered for this name ahead of another of the same name."""
+    regular set, and the show remembered for this name ahead of another of the same name;
+    for a movie, the file name and year as clues (clue_score)."""
     import subliminal
     score = subliminal.compute_score(sub, video, **kwargs)
+    if not hasattr(video, "series"):
+        score += clue_score(sub, video)
     if getattr(sub, "hearing_impaired", False) and _right_one(sub, video):
         score += HI_FIRST
     if hasattr(video, "series") and not getattr(video, "year", None):
@@ -1141,6 +1208,9 @@ NEIGHBOUR_LOOKUP = "looked at neighbouring episodes and seasons too (1.18.59)"
 # Tried again once with each show of the name first (1.18.193), so her Tracker episodes
 # scanned before get the 2024 show's subtitles on a scan again.
 SHOW_YEAR_LOOKUP = "tried each show of that name (1.18.193)"
+# Tried again once more with the whole title, its other spellings and the name and year as clues
+# (1.18.199), so her X-Men - The Last Stand gets the right film's subtitles on a scan again.
+TITLE_LOOKUP = "looked the title up other ways too (1.18.199)"
 
 
 SPECIAL_NEIGHBOURS = [1, -1, 2, -2]      # a special: the next season's special first ("S2"
@@ -1234,6 +1304,93 @@ def _other_specials(t, subs, tried, log=print):
                                            if season and season != t[1] else "")
 
 
+# Other ways a title is written (1.18.199; the owner, 2026-12-14, after X-Men - The Last Stand got
+# the first film's subtitles: "i want clean view to be able to look for subtitles regardles of
+# the title", "if needs to adapt", "some titles are written differently"). Only when none of the
+# subtitles found so far lined up with what was heard (pick_subtitles stops at the first that
+# does): the best of each of these is tried too, VARIANT_TRIES at most.
+VARIANT_TRIES = 4
+
+
+def title_variants(title):
+    """Other ways the same title may be written online: "X-Men - The Last Stand" as "X-Men:
+    The Last Stand", "X-Men" and "The Last Stand"; without its punctuation ("S.H.I.E.L.D." as
+    "SHIELD"), "&" as "and" and back, with or without "The" first, "Marvel's" and the like
+    left off. The title itself isn't one of them."""
+    out, seen = [], {title.strip().lower()}
+
+    def add(v):
+        v = re.sub(r"\s+", " ", v or "").strip(" -:")
+        if len(v) >= 2 and v.lower() not in seen:
+            seen.add(v.lower())
+            out.append(v)
+    dashed = re.search(r"\s+-\s+", title)
+    if dashed:
+        add(re.sub(r"\s+-\s+", ": ", title, count=1))
+    add(title.replace(":", " "))
+    add(re.sub(r"(?<=\w)\.(?=\w)", "", title).rstrip("."))      # S.H.I.E.L.D. -> SHIELD
+    add(re.sub(r"[^\w\s]", " ", title))
+    add(re.sub(r"\s*&\s*", " and ", title))
+    add(re.sub(r"\s+and\s+", " & ", title, flags=re.I))
+    m = re.match(r"(?i)the\s+(.+)", title)
+    add(m.group(1) if m else "The " + title)
+    add(re.sub(r"(?i)^(?:marvel|disney|dc|tom clancy|tyler perry|dr\. seuss)'?s?\s+", "", title))
+    words = title.split()
+    if 2 <= len(words) <= 6:     # a misspelt word spoils the search: each one left out
+        for n in range(len(words)):
+            add(" ".join(words[:n] + words[n + 1:]))
+    if dashed:                  # each part on its own last: another film may have that name
+        for part in re.split(r"\s+-\s+", title):
+            add(part)
+    return out
+
+
+def _variant_subtitles(t, ext, tried, log=print, most=VARIANT_TRIES):
+    """Subtitles found by looking the title up each other way it may be written
+    (title_variants), all of them together, the ones whose names and year fit the file's
+    name best first (clue_score: "see what matches most"), the best of each film, not tried
+    before: (srt_text, where_from). Each is checked against what was heard (pick_subtitles)."""
+    import subliminal
+    episode = t[1] is not None and t[2] is not None
+    here = sub_video(t, ext)
+    pool, keys = [], set(tried)
+    for alt in title_variants(t[0]):
+        try:
+            v = sub_video((alt,) + tuple(t[1:]), ext)
+            subs = subliminal.list_subtitles({v}, {_sub_language()}).get(v) or []
+        except Exception as ex:
+            log(f"subtitles for {alt!r}: {ex}")
+            continue
+        for sub in subs:
+            if _special_key(sub) in keys:
+                continue
+            keys.add(_special_key(sub))
+            if episode and getattr(sub, "season", t[1]) not in (None, t[1]):
+                continue
+            if episode and getattr(sub, "episode", t[2]) not in (None, t[2]):
+                continue
+            pool.append((clue_score(sub, here), alt, sub))
+    pool.sort(key=lambda x: (-x[0], not getattr(x[2], "hearing_impaired", False)))
+    got, films = 0, set()
+    for fit, alt, sub in pool:
+        if got >= most:
+            return
+        film = (str(getattr(sub, "movie_name", None) or getattr(sub, "series", None) or
+                    getattr(sub, "title", None) or "").lower(), _sub_year(sub))
+        if fit <= 0 or film in films:
+            continue
+        films.add(film)
+        tried.add(_special_key(sub))
+        try:
+            subliminal.download_subtitles([sub])
+        except Exception:
+            continue
+        text = getattr(sub, "text", None)
+        if text and "-->" in text:
+            got += 1
+            yield text, _sub_where(sub) + f" (looked up as \u201c{alt}\u201d)"
+
+
 def other_subtitles(path, log=print, tries=SUB_TRIES):
     """Other subtitles online for this video, one download at a time: (srt_text, where_from).
     For an episode, the neighbouring episodes' and seasons' come after its own."""
@@ -1271,12 +1428,14 @@ def other_subtitles(path, log=print, tries=SUB_TRIES):
         text = getattr(sub, "text", None)
         if text and "-->" in text:
             yield text, _sub_where(sub)
+    ext = Path(path).suffix or ".mkv"
     if not episode:
+        if tries > 1:                     # none of those lined up: the title written otherwise
+            yield from _variant_subtitles(t, ext, tried, log)
         return
     if t[2] == 0:                 # a special: every special listed for the show, nearest first
         yield from _other_specials(t, subs, tried, log)
         return
-    ext = Path(path).suffix or ".mkv"
     for s, e in neighbour_episodes(t[1], t[2]):
         try:
             v = sub_video((t[0], s, e), ext)
@@ -1292,6 +1451,8 @@ def other_subtitles(path, log=print, tries=SUB_TRIES):
             text = getattr(sub, "text", None)
             if text and "-->" in text:
                 yield text, _sub_where(sub) + neighbour_note(t[1], t[2], s, e)
+    if tries > 1:                     # still none: the show's name written otherwise
+        yield from _variant_subtitles(t, ext, tried, log)
 
 
 def pick_subtitles(text, why, asr, others):
@@ -1742,7 +1903,11 @@ SOUND_ONLY = " (only heard, not seen: check it)"
 # were all cut as "gunshot-like bangs"; only one of the five really was).
 LOOK_ALIKE_SOUNDS = ("Door", "Sliding door", "Slam", "Knock", "Typewriter", "Typing",
                      "Crying, sobbing", "Clapping", "Hammer", "Jackhammer", "Snare drum",
-                     "Clang", "Clatter", "Ratchet, pawl")
+                     "Clang", "Clatter", "Ratchet, pawl",
+                     # fireballs, whooshes, thunder and fireworks (the owner, 2026-12-14, of
+                     # X-Men: The Last Stand: "it said some fireballs sound like gunshots")
+                     "Fire", "Crackle", "Whoosh, swoosh, swish", "Thunder", "Thunderstorm",
+                     "Fireworks", "Firecracker")
 MISTAKEN_SOUNDS = {"Gunshot, gunfire", "Machine gun", "Fusillade", "Artillery fire",
                    "Slap, smack", "Whack, thwack"}
 # Quieter shots under the music just before or after found gunfire belong to the same cut
@@ -2140,7 +2305,7 @@ def cartoon_sound(scenes, asr, cartoon=True):
     if not cartoon:
         return scenes
     for sc in scenes:
-        if sc.get("sdh") or "Violence" not in sc.get("kind", []):
+        if sc.get("sdh") or not {"Violence", "Explosions"} & set(sc.get("kind", [])):
             continue
         said = " ".join(w["t"] for w in asr or [] if sc["s"] - 5 <= w["s"] <= sc["e"] + 5)
         if CARTOON_GUN_WORDS.search(said):
@@ -2150,11 +2315,42 @@ def cartoon_sound(scenes, asr, cartoon=True):
     return scenes
 
 
-def violence_scenes(snd, cues):
-    if not snd or not snd["t"]:
+# Explosions are their own tick (1.18.199; the owner, 2026-12-14: "put the explosion line as its
+# own, default unticked for teen and adult"). A sound scene that is only explosions is
+# "Explosions", cut only when that's ticked; with gunfire, blows or screams it's Violence as
+# before. Unticked, an explosion heard more clearly than the "gunfire" isn't gunfire either.
+SDH_EXPLOSION = re.compile(r"explo|\bboom|\bblast", re.I)
+
+
+VIOLENT_KINDS = ("Violence", "Graphic violence", "Gore", "Disturbing")
+NEAR_VIOLENCE = 3.0
+
+
+def explosions_with_violence(held, scenes):
+    """Explosions with the Explosions tick off (the owner, 2026-12-14: "can we use picture
+    check and sound to determine explosions with violence vs regular explosions"): one next to
+    violence seen in the picture or heard (a fight, blood, gunfire) is part of that violence
+    and cut with it; one on its own is kept."""
+    near = [sc for sc in scenes if set(sc.get("kind") or []) & set(VIOLENT_KINDS)]
+    out = []
+    for sc in held:
+        if any(v["s"] - NEAR_VIOLENCE <= sc["e"] and sc["s"] <= v["e"] + NEAR_VIOLENCE
+               for v in near):
+            out.append(dict(sc, kind=["Violence"],
+                            why=sc["why"].replace(SOUND_ONLY, "") + " with violence by it"))
+    return out
+
+
+def violence_scenes(snd, cues, violence=True, explosions=True):
+    if not snd or not snd.get("t"):
         return []
     labels = snd["labels"]
-    vi = [(labels.index(k), w) for k, w in VIOLENCE_SOUNDS.items()]
+    vi = [(labels.index(k), w) for k, w in VIOLENCE_SOUNDS.items()
+          if explosions or k != "Explosion"]
+    if not violence:
+        vi = [(i, w) for i, w in vi if labels[i] == "Explosion"]
+    boom = labels.index("Explosion")
+    booms = set()                            # times only an explosion was heard
     alike = [labels.index(k) for k in LOOK_ALIKE_SOUNDS if k in labels]   # (older scans: none)
     flagged, why, strong, hard = [], {}, set(), set()
     sdh = set()                              # times the subtitles described violence
@@ -2165,6 +2361,8 @@ def violence_scenes(snd, cues):
         if score >= EDGE_GUNFIRE and alike:
             if labels[top_i] in MISTAKEN_SOUNDS and max(row[i] for i in alike) > row[top_i]:
                 continue                     # a door, a typewriter, sobbing... heard better
+        if not explosions and labels[top_i] in GUNFIRE and row[boom] > row[top_i]:
+            continue                         # an explosion, heard better than the "gunfire"
         if score >= EDGE_GUNFIRE and labels[top_i] in GUNFIRE:
             edge.add(n)
         if score >= 0.45:
@@ -2172,14 +2370,28 @@ def violence_scenes(snd, cues):
             if score >= 0.55:
                 strong.add(t)
             top = max(vi, key=lambda iw: row[iw[0]] * iw[1])
-            why.setdefault(t, SOUND_WORDS.get(labels[top[0]], labels[top[0]].lower()))
+            said = labels[top[0]]
+            # an explosion heard more clearly than the "gunfire" is called an explosion (the
+            # owner, 2026-12-14, X-Men: The Last Stand: "explosions"); gunfire counts for more,
+            # so it was named even when the explosion was the clearer sound. Still cut.
+            if said in GUNFIRE and row[boom] > row[top[0]]:
+                said = "Explosion"
+            if said == "Explosion":
+                booms.add(t)
+            why.setdefault(t, SOUND_WORDS.get(said, said.lower()))
             if labels[top[0]] not in SOFT_VIOLENCE_SOUNDS:
                 hard.add(t)
     # SDH subtitles often describe violence: [gunshot], [screaming], [grunts]
     for c in cues:
         tags = " ".join(a or b for a, b in re.findall(r"\[([^\]]*)\]|\(([^)]*)\)", c["text"]))
         if tags and SDH_VIOLENCE.search(tags):
+            only_boom = bool(SDH_EXPLOSION.search(tags)) and not SDH_VIOLENCE.search(
+                SDH_EXPLOSION.sub(" ", tags))
+            if (only_boom and not explosions) or (not only_boom and not violence):
+                continue
             for t in np.arange(c["s"], max(c["s"], c["e"] - SOUND_WIN) + 0.01, SOUND_HOP):
+                if only_boom:
+                    booms.add(round(float(t), 2))
                 flagged.append(round(float(t), 2))   # the whole time the tag is on screen
                 sdh.add(round(float(t), 2))
                 if SDH_HARD_VIOLENCE.search(tags):
@@ -2210,8 +2422,11 @@ def violence_scenes(snd, cues):
         # only heard: mute the sound and keep the picture (1.18.154; the owner: "we can keep
         # more of the scene visual and cut audio if needed"); joined to a scene seen in the
         # picture, it's cut with it (merge_scenes)
+        just_booms = all(t in booms for t in run_)
+        if just_booms and not explosions or not just_booms and not violence:
+            continue
         scenes.append({"s": max(0.0, lo - 1.0), "e": hi + SOUND_WIN + 1.0,
-                       "kind": ["Violence"], "sure": sure,
+                       "kind": ["Explosions" if just_booms else "Violence"], "sure": sure,
                        "why": ", ".join(kinds[:4]) + ("" if sure else SOUND_ONLY),
                        "sdh": bool(sdh.intersection(run_)), "mute_only": True})
     return scenes
@@ -3648,6 +3863,7 @@ GROUP_TEXT = {"swearing": "swear words (strong and moderate)",
 OPT_TEXT = {"graphic": "graphic violence (blood and wounds shown, bloody bodies)",
             "disturbing": "disturbing violence outside of combat (torture, executions, cruelty) "
                           "and bloody accident injuries",
+            "explosions": "explosions with no fighting (things blowing up, blasts, fireballs)",
             "nudity": "nudity (private parts actually shown)",
             "implied": "implied nudity (undressed but covered by sheets, towels or the camera)",
             "sex": "sex scenes, the couple's bedroom scenes just before or after them, and "
@@ -4448,7 +4664,8 @@ WHOLE_SCAN_NOTES = ("Took ", "Checked with", "Nothing picture-related", "The AI 
 
 
 def _bool_filter(k):
-    return (isinstance(DEFAULTS.get(k), bool) or k == "medical") and k not in NOT_FILTERS
+    return (isinstance(DEFAULTS.get(k), bool) or k in ("medical", "explosions")) and \
+        k not in NOT_FILTERS
 
 
 def scan_to_add(work, video, opts, groups):
@@ -6712,7 +6929,7 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
                                    or "db" not in snd):
                 snd = None           # saved before CleanView listened for music, or before
                                      # it measured how loud (1.18.160): again
-            elif (o.get("violence") and
+            elif ((o.get("violence") or o.get("explosions")) and
                   not all(k in snd.get("labels", []) for k in LOOK_ALIKE_SOUNDS)):
                 snd = None           # saved before it told doors and typewriters from gunfire
         if snd is None and not tfile.exists():
@@ -6897,11 +7114,11 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
             tried = work / _lang_file("other_subtitles_tried.txt")   # once per video, not every run
             others = ()
             try:                        # tried before 1.18.59: once more, with the neighbours
-                tried_before = SHOW_YEAR_LOOKUP in tried.read_text("utf8", "replace")
+                tried_before = TITLE_LOOKUP in tried.read_text("utf8", "replace")
             except OSError:
                 tried_before = False
             if not tried_before and not o.get("offline"):
-                tried.write_text(f"{why}\n{NEIGHBOUR_LOOKUP}\n{SHOW_YEAR_LOOKUP}\n",
+                tried.write_text(f"{why}\n{NEIGHBOUR_LOOKUP}\n{SHOW_YEAR_LOOKUP}\n{TITLE_LOOKUP}\n",
                                  encoding="utf8")
 
                 def others():
@@ -7235,14 +7452,21 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
             nude = []
         scenes += nude
     nude = cartoon_nudity(nude, bool(cartoon))
-    if o["violence"]:
-        scenes += cartoon_sound(violence_scenes(snd, cues), asr, bool(cartoon))
+    held = []                       # explosions alone, unticked: kept unless violence is seen
+    if o["violence"] or o.get("explosions"):
+        heard = cartoon_sound(violence_scenes(snd, cues, o["violence"], True), asr,
+                              bool(cartoon))
+        if not o.get("explosions", True):
+            held = [sc for sc in heard if sc["kind"] == ["Explosions"]]
+            heard = [sc for sc in heard if sc["kind"] != ["Explosions"]]
+        scenes += heard
     if o["sex"]:
         scenes += sex_scenes(snd, cues, asr_n, asr, skin, nude)
     pictured = intimate_from_kiss(decide_picture_scenes(cands, o, have_ai))
     picture_voices(pictured, lines, genders)          # long hair isn't a woman (1.18.96)
     scenes += pictured
     scenes += flirt_scenes(flirts)
+    scenes += explosions_with_violence(held, scenes)
     scenes = cartoon_joined(merge_scenes(scenes))
     if have_ai:                         # done with the AI helper: free its memory now
         ai.free_memory()

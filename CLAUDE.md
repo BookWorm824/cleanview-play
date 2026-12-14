@@ -248,6 +248,12 @@ touch", then "keeping clean view as a save program only add a play now feature f
   button row (`_save_where`). Play's review footer kept as it was ("Play now", no `_save_where`
   call there); the copy-only page's call stays (Play never shows it). `test_where_between_the_buttons`
   is skipped with the other review-page save tests. Merged to keep CleanView.pyw in step.
+  CleanView 1.18.199 merged too (still 1.0.110, unreleased then): subtitles found by other
+  spellings of a movie's title (`_variant_subtitles`, `clue_score`, `TITLE_LOOKUP` looks again once
+  for old scans), fire, thunder and fireworks aren't gunfire (`LOOK_ALIKE_SOUNDS`), and an
+  "Explosions" box under Violence (`explosions`, unticked for Teens and Adults; alone it keeps
+  only blasts within 3 s of a violent scene, as Violence). Play skips by the review page's ticks,
+  so the new "Explosions" scene kind needs nothing in cvplay.py; the start page's box is shared.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2505,6 +2511,53 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   `review_scene_kind` ("Same-sex romance" or the filter's label, then "Found by AI"). Reviews
   made before are unchanged until "Review everything again". Not tried with a real Claude
   answer. `test_think_again.py`, `test_review_types.py`, `test_reports_dec10.SonOfA`.
+- Subtitles found whatever the title, fireballs aren't gunshots, Explosions box (1.18.199, 2026-12-14; the
+  owner, of X-Men - The Last Stand (teens, laptop, 1.18.196): "it said some fireballs sound like
+  gunshots", "why couldnt it find subtitles", "i want clean view to be able to look for
+  subtitles regardles of the title", "if needs to adapt", "some titles are written
+  differently", "it needs to use the title and date as clues", "if the title is mispelled and
+  needs to look and see what matches could be for it", "then see what matches most").
+  Subtitles: the name parser read "X-Men - The Last Stand" as "X-Men" with "The Last Stand" as
+  another name, so the first film's came (3% lined up). `sub_video` now keeps a dashed movie
+  name whole as "X-Men: The Last Stand". `hi_first_score` adds `clue_score` for movies: the
+  share of the file name's words (release junk left out, `clue_words`; misspelt words count when
+  nearly the same, `near_word`, difflib 0.8, 4+ letters) found in the film name and release
+  names (up to 60), and the year (30). When nothing lined up, `_variant_subtitles` looks the
+  title up each other way (`title_variants`: colon for the dash, punctuation off, S.H.I.E.L.D.
+  as SHIELD, & / and, with or without "The", "Marvel's" and the like off, each word left out
+  for a misspelling, each dashed part last), pools them all, and tries the closest film's
+  first, the best of each film, `VARIANT_TRIES` = 4 downloads at most; each is checked against
+  what was heard as before; episodes too (same season and episode only). Old scans look again
+  once (`TITLE_LOOKUP` in other_subtitles_tried.txt). Lists only (nothing downloaded) here:
+  X-Men's first try is now X-Men: The Last Stand (2006); "X-Men - The Lst Stand" and
+  "Pirates of the Carribean (2003)" find the right film first. Sound: "Fire", "Crackle",
+  "Whoosh, swoosh, swish", "Thunder", "Thunderstorm", "Fireworks", "Firecracker" joined
+  `LOOK_ALIKE_SOUNDS` (heard more clearly than the gunfire in the same 3 s: not gunfire). Then
+  "explosions": an explosion heard more clearly than the gunfire is now called "an explosion"
+  (gunfire's higher weight named it "gunshot-like bangs" before); still cut, as before.
+  Then Explosions became its own box under Violence ("should we make explosions its own line in
+  violence?", "put the explosion line as its own, default unitcked for teen and adult", "can we
+  use picture check and sound to determine explosions with violence vs regular explosions"):
+  `explosions` in FILTER_KEYS, "Explosions  (blasts and things blowing up, with no fighting)",
+  ticked for young kids and kids, unticked in PRESETS for teens and adults; DEFAULTS None,
+  so settings and scans from before follow violence (`full_opts`), and `_bool_filter` counts it
+  for adding a filter later. `violence_scenes(snd, cues, violence, explosions)`: a sound run
+  that is only explosions (heard, or subtitles saying only explo/boom/blast, `SDH_EXPLOSION`)
+  is kind "Explosions"; with gunfire, blows or screams it's "Violence". With the box unticked,
+  `analyze` holds the explosion-only scenes and `explosions_with_violence` keeps one only when
+  a Violence / Graphic / Gore / Disturbing scene (seen or heard) is within `NEAR_VIOLENCE` =
+  3 s: it becomes Violence ("with violence by it") and is cut with that scene; the rest are
+  kept. Only the local picture checks count for this: Claude's picture review comes later, and
+  its kinds (`PIC_KINDS`) have no explosions. `OPT_TEXT["explosions"]` tells the final review.
+  Sound check here, 472 saved scans: 694 windows heard as gunfire, 58 as explosions, none both
+  (in gunfire windows the explosion score is 0.06 or under 99% of the time, and the other way
+  round 0.19 or under): the tagger picks one or the other, so a fireball it takes for a gunshot
+  hardly shows as an explosion at all; that's what the fire and whoosh look-alikes are for.
+  Whether it picks right can't be told without listening to the clips (not on this PC).
+  `test_explosions.py`; start page pictured on a hidden desktop (teens unticked, kids ticked). Scans
+  saved before don't have them and are listened to again when violence is ticked. Not tried on
+  her X-Men (the movie isn't on this PC). `test_subtitle_clues.py`,
+  `test_shawshank.test_fireballs_and_thunder_arent_gunfire`.
 - More room for the review list (1.18.198, 2026-12-14; the owner, of the save choices: "but
   they are blocking the finished screen", on her laptop). "Saves to … / About 391 MB · free
   there" and "Change…" moved from their own row above the buttons to between "Send what we

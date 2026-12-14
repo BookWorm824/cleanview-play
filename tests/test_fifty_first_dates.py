@@ -44,6 +44,21 @@ class LookedUpAsAMovie(unittest.TestCase):
                 self.assertIsInstance(v, subliminal.Movie)
                 self.assertEqual((v.title, v.year), (title, year))
 
+    def test_a_title_and_its_subtitle_kept_together(self):
+        # the owner, 2026-12-14 ("why couldnt it find subtitles", X-Men - The Last Stand):
+        # read as "X-Men" with "The Last Stand" as another name, it got the first film's
+        for name, title, year in (
+                ("X-Men - The Last Stand.m4v", "X-Men: The Last Stand", None),
+                ("Mission Impossible - Fallout (2018).mkv", "Mission Impossible: Fallout", 2018),
+                ("Star Wars - Episode IV - A New Hope.mkv", "Star Wars: Episode IV - A New Hope",
+                 None),
+                ("Harry Potter and the Goblet of Fire.mp4", "Harry Potter and the Goblet of Fire",
+                 None)):
+            with self.subTest(name):
+                v = engine.sub_video(engine.guess_title(name), Path(name).suffix)
+                self.assertIsInstance(v, subliminal.Movie)
+                self.assertEqual((v.title, v.year), (title, year))
+
     def test_episodes_as_before(self):
         v = engine.sub_video(("Castle", 1, 7), ".mkv")
         self.assertIsInstance(v, subliminal.Episode)
@@ -72,7 +87,8 @@ class LookedUpAsAMovie(unittest.TestCase):
         subliminal.list_subtitles, subliminal.download_subtitles = list_subtitles, download
         subliminal.compute_score = lambda s, v: 10
         got = list(engine.other_subtitles("50 First Dates.m4v", log=lambda m: None, tries=3))
-        self.assertEqual(asked, ["50 First Dates", "Fifty First Dates"])
+        # then other ways of writing it (1.18.199), only reached when none lined up
+        self.assertEqual(asked[:2], ["50 First Dates", "Fifty First Dates"])
         self.assertEqual([w for _, w in got],                  # not Fifty Shades
                          ["hearing-impaired subtitles (2004) downloaded from opensubtitles"])
 

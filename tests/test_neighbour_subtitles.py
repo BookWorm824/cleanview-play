@@ -31,7 +31,8 @@ class Order(unittest.TestCase):
 
     def test_tried_again_once_for_videos_tried_before(self):
         src = inspect.getsource(engine.analyze)
-        self.assertIn("SHOW_YEAR_LOOKUP in tried.read_text", src)   # once more in 1.18.193
+        self.assertIn("TITLE_LOOKUP in tried.read_text", src)       # once more in 1.18.199
+        self.assertIn("{SHOW_YEAR_LOOKUP}", src)
         self.assertIn("{NEIGHBOUR_LOOKUP}", src)
 
 
@@ -68,7 +69,9 @@ class FromTheSite(unittest.TestCase):
 
     def test_an_episode_tries_its_own_then_the_neighbours(self):
         asked, got = self.got("Castle Season 1 - Ep. 3.mp4")
-        self.assertEqual(asked, [(1, 3), (1, 4), (1, 2), (1, 5), (1, 1), (2, 3)])
+        self.assertEqual(asked[:6], [(1, 3), (1, 4), (1, 2), (1, 5), (1, 1), (2, 3)])
+        # then the show's name written otherwise ("The Castle"), only when none lined up
+        self.assertEqual(asked[6:], [(1, 3)] * len(engine.title_variants("Castle")))
         texts = [t.splitlines()[2] for t, _ in got]
         self.assertEqual(texts[:2], ["S1E3 #0", "S1E3 #1"])            # its own first
         self.assertEqual(texts[2:], ["S1E4 #0", "S1E2 #0", "S1E5 #0", "S1E1 #0", "S2E3 #0"])
@@ -101,7 +104,8 @@ class FromTheSite(unittest.TestCase):
 
     def test_a_movie_has_no_neighbours(self):
         asked, got = self.got("West Side Story.m4v")
-        self.assertEqual(len(asked), 1)
+        # one look-up, then the other ways of writing it (only when none lined up)
+        self.assertEqual(len(asked), 1 + len(engine.title_variants("West Side Story")))
         self.assertTrue(all("may be off" not in w for _, w in got))
 
 
