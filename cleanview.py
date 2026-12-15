@@ -5360,10 +5360,16 @@ def sheet_fps(every):
 # apart", "Yes"). The look through the whole picture marks where they are (`cc.CLOSE_ASK`);
 # those stretches, `CLOSE_PAD` wider, are looked at again `CLOSE_EVERY` apart, only when
 # kissing, sex scenes or nudity are removed, at most `CLOSE_MOST` seconds of them a video.
+# Four big stills to a sheet (`CLOSE_GRID`, `CLOSE_WIDTH` pixels each: 1.18.202, the owner:
+# "Four-to-a-sheet stills", "Yes, both"): on S2E18's undressing Claude called the small stills
+# immodest clothing and the big ones part of the bedroom scene. Five times the sheets of
+# small stills, so `CLOSE_MOST` is 5 minutes (was 15).
 CLOSE_EVERY = 0.5
 CLOSE_PAD = 1.0
 CLOSE_JOIN = 2.0
-CLOSE_MOST = 900.0
+CLOSE_MOST = 300.0
+CLOSE_GRID = (2, 2)
+CLOSE_WIDTH = 784
 
 
 def close_wanted(o):
@@ -5395,16 +5401,19 @@ def close_spans(close, dur):
 
 
 def close_sheets(path, work, spans):
-    """Stills `CLOSE_EVERY` apart of each stretch, 20 to a sheet. [(sheet_path, start)]."""
+    """Stills `CLOSE_EVERY` apart of each stretch, `CLOSE_GRID` to a sheet.
+    [(sheet_path, start)]."""
     d = Path(work) / "close_sheets"
     if d.exists():
         shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
-    out, span = [], CLOSE_EVERY * SHEET_TILES
+    across, down = CLOSE_GRID
+    out, span = [], CLOSE_EVERY * across * down
     for n, (a, b) in enumerate(spans):
         cl.run([cl._tool("ffmpeg"), "-v", "error", "-y", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}",
                 "-i", str(path), "-map", "0:v:0", "-vf",
-                f"{sheet_fps(CLOSE_EVERY)},scale=320:-2,tile=5x4:padding=4:color=white",
+                f"{sheet_fps(CLOSE_EVERY)},scale={CLOSE_WIDTH}:-2,"
+                f"tile={across}x{down}:padding=4:color=white",
                 "-q:v", "4", str(d / f"close_{n:03d}_%03d.jpg")], capture_output=True)
         out += [(str(f), a + k * span)
                 for k, f in enumerate(sorted(d.glob(f"close_{n:03d}_*.jpg")))]
@@ -5671,10 +5680,10 @@ def whole_picture(path, work, dur, o, asr, cues, progress=None, cancel=None):
             raise KeyboardInterrupt
         if more:
             finds += cc.picture_review(
-                more, wanted, context=heard, cancel=cancel, step=CLOSE_EVERY,
+                more, wanted, context=heard, cancel=cancel, step=CLOSE_EVERY, grid=CLOSE_GRID,
                 progress=lambda f, n="": say(0.57 + 0.08 * f, "is looking closer where two "
                                              "people are close" + also(n)))
-            n_stills += len(more) * SHEET_TILES
+            n_stills += len(more) * CLOSE_GRID[0] * CLOSE_GRID[1]
     finds = [dict(f, label=_pic_wanted(f, o)) for f in finds]
     return [f for f in finds if f["label"]], n_stills
 

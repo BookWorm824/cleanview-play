@@ -462,8 +462,10 @@ TYPE_TEXT = {
                "your girlfriend?' who says they broke up is in a same-sex relationship. Not: a "
                "man and a woman together (dating, engaged or "
                "married, or flirting: 'handsome' is said to a man, so a woman calling a man "
-               "handsome is a man and a woman; The Resident's Doll, a woman, saying 'Hold on, "
-               "handsome' to a male doctor isn't samesex); when you can't tell both are men or "
+               "handsome is a man and a woman; but a man performing in drag (a drag queen, called "
+               "'she' on stage) is a man, so The Resident's Doll E. Wood, a drag performer "
+               "(Joseph), calling a male doctor 'Mr. Handsome' or 'Hold on, handsome' IS "
+               "samesex); when you can't tell both are men or "
                "both are women, it isn't samesex; 'gay' meaning happy or cheerful (an old "
                "song, 'gay apparel'), which is only a word, never this kind of line",
     "oppsex": "an unmarried man and woman living or sleeping together, now or in the past "
@@ -891,6 +893,21 @@ REVIEW_TYPES = {
     "darkmagic": "dark magic", "magic": "magic", "vampires": "vampires and werewolves"}
 
 
+# A couple's scenes together (1.18.202, 2026-12-14; the owner, of The Resident S4E9 after its
+# lines were muted and the bench cut: "its still pretty obvious that the 2 men are
+# 'involved'", "Lets add where if the episode obviously proves they are a couple, the scenes
+# is removed"). Only the final review sees the whole dialogue at once, so it lists them.
+COUPLE_SCENES = (
+    " Couples: when the episode makes it clear two men or two women are a couple (married, "
+    "engaged, partners, dating, living together, raising or adopting a child together), every "
+    "scene where the two of them are together is removed whole, not just its lines: list each "
+    "as a samesex missed_scene from the first line of that scene to its last, even when nothing "
+    "romantic is said in it (they wait for news together, talk with a doctor, sit with a "
+    "patient). A scene ends where the place or the people change. Not: a scene with only one "
+    "of them, a scene where they are only two of many people in a crowd and never speak to or "
+    "touch each other, two people who are only friends or co-workers.")
+
+
 def review_types(opts):
     """The "type" part of the review's instructions, for the dialogue filters ticked."""
     on = [k for k in REVIEW_TYPES if (opts or {}).get(k)] or list(REVIEW_TYPES)
@@ -903,8 +920,9 @@ def review_types(opts):
                  "men or two women is samesex, not flirt or other: work out from the whole "
                  "dialogue who each person is (a name, 'she', 'her'), whatever the voice tag "
                  "says (a woman flirting with a man is never samesex, nor is anything where "
-                 "you can't tell both are the same sex), and say in the \"why\" who it's between ('a woman's love letter to a "
-                 "woman', 'two men flirting'), since that is the reason it's removed.")
+                 "you can't tell both are the same sex; a man in drag is a man), and say in the \"why\" who it's between ('a woman's love letter to a "
+                 "woman', 'two men flirting'), since that is the reason it's removed." +
+                 COUPLE_SCENES)
     return said + "\n"
 
 
@@ -1071,7 +1089,9 @@ def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
         "have a different, ordinary word or a name at that same spot ('dick' where they "
         "have 'Nic'). A listed phrase that really is "
         "said counts even as a figure of speech: 'Lord knows', 'Thank God', 'God help him' "
-        "are \"remove\" when God's name is on their list. Slurs such as 'retarded' or "
+        "are \"remove\" when God's name is on their list. So is 'screwed up', 'screw-up' or "
+        "'screwup' meaning a mess or a failure ('I wasn't a screwup') with mild words on: "
+        "they mute those too (the owner, 2026-12-14). Slurs such as 'retarded' or "
         "'retard' are always \"remove\", even said as a plain description of someone, and "
         "any other slur that's said goes in missed_lines with the word, even if it isn't on "
         "their list. Scenes "
@@ -1265,7 +1285,11 @@ PIC_RULES = (
     "cuddling, an arm around each other, a caress, a romantic embrace (kissing is "
     "\"kissing\"). Judge it by the context, not the touch alone (the owner, 2026-11-08): the "
     "same hand-holding is fine between a parent and child, friends, family, someone being "
-    "comforted at a hospital bed or helped up, or a group praying. It counts when they're "
+    "comforted at a hospital bed or helped up, or a group praying. Between two people who are "
+    "a couple, though, any affectionate touch counts, comforting too: holding hands, a hand "
+    "on the other's arm, back, knee or hand, leaning into each other, an arm round them "
+    "while they wait for news (the owner, 2026-12-14, The Resident S4E9: a husband's hand on "
+    "his husband's arm on a hospital bench \"wasn't subtle\"). It counts when they're "
     "shown or said to be a couple: what's said (wife, husband, girlfriend, \"I love you\", "
     "talk of their relationship), the way they look at and hold each other, and the scenes "
     "around it. Say who (man & woman, two men, two women).")
@@ -1314,8 +1338,9 @@ CLOSE_ASK = (
 
 
 def picture_review(sheets, wanted, per_request=12, progress=None, context=None, cancel=None,
-                   step=STILL_SECS, close=None):
-    """sheets: [(path, start_seconds)], each 20 stills `step` seconds apart (5 across, 4 down).
+                   step=STILL_SECS, close=None, grid=(5, 4)):
+    """sheets: [(path, start_seconds)], each `grid` stills (across, down; 20 as 5 x 4)
+    `step` seconds apart.
     wanted: plain text of what to look for. context(t0, t1): what's said and heard then.
     close: a list to add {"s","e"} to, where two people are close (asked only when given).
     Returns [{"s","e","what","who","level","why"}]."""
@@ -1336,21 +1361,24 @@ def picture_review(sheets, wanted, per_request=12, progress=None, context=None, 
                 "to_tile": {"type": "integer"}},
             "required": ["sheet", "from_tile", "to_tile"]}}
         schema["required"] = ["found", "close"]
+    across, down = grid
+    n = across * down
     out = []
     batches = [sheets[a:a + per_request] for a in range(0, len(sheets), per_request)]
     for b, batch in enumerate(batches):
         if cancel and cancel():
             raise KeyboardInterrupt
         a = b * per_request
-        counted(progress, b / len(batches), a * 20 + 1, (a + len(batch)) * 20, len(sheets) * 20,
+        counted(progress, b / len(batches), a * n + 1, (a + len(batch)) * n, len(sheets) * n,
                 "stills")
-        span = 20 * step
+        span = n * step
         imgs = [(f"Sheet {k + 1} ({_t(t0)} to {_t(t0 + span)}):" + _heard(context, t0, t0 + span),
                  p) for k, (p, t0) in enumerate(batch)]
         prompt = (
-            "Each sheet above is 20 stills from one episode or movie, " + _apart(step) +
+            f"Each sheet above is {n} stills from one episode or movie, " + _apart(step) +
             ", read left "
-            "to right and top to bottom (tiles 1-20, 5 across and 4 down). They want removed:\n" +
+            f"to right and top to bottom (tiles 1-{n}, {across} across and {down} down). "
+            "They want removed:\n" +
             wanted + "\n\n" + PIC_RULES + CONTEXT_HOW + "\n\nList every stretch that clearly "
             "shows one of "
             "these, with the sheet number and the first and last tile. If nothing does, return "
@@ -1362,8 +1390,8 @@ def picture_review(sheets, wanted, per_request=12, progress=None, context=None, 
         for f in (res.get("close") or []) if close is not None else []:
             try:
                 k = int(f.get("sheet", 0)) - 1
-                a = max(1, min(20, int(f.get("from_tile", 1))))
-                z = max(a, min(20, int(f.get("to_tile", a))))
+                a = max(1, min(n, int(f.get("from_tile", 1))))
+                z = max(a, min(n, int(f.get("to_tile", a))))
             except (TypeError, ValueError):
                 continue
             if 0 <= k < len(batch):
@@ -1375,8 +1403,8 @@ def picture_review(sheets, wanted, per_request=12, progress=None, context=None, 
             if not 0 <= k < len(batch):
                 continue
             t0 = batch[k][1]
-            a = max(1, min(20, int(f.get("from_tile", 1))))
-            z = max(a, min(20, int(f.get("to_tile", a))))
+            a = max(1, min(n, int(f.get("from_tile", 1))))
+            z = max(a, min(n, int(f.get("to_tile", a))))
             # a stretch reaches most of the way to the stills either side (2 s apart: 1.5 s
             # before the first, 2.5 after the last)
             out.append({"s": max(0.0, t0 + (a - 1) * step - 0.75 * step),

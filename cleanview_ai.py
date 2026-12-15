@@ -2314,8 +2314,9 @@ def who_seen(who, see):
 # Who it's between, from the words alone (1.18.201, 2026-12-14; the owner: "it mislablled man
 # and woman talking as same sex"). The readers are shown a man/woman guess for every voice, and
 # when both guesses are wrong a man and a woman flirting reads as two women or two men (Free
-# Willy: "Speaker 49 (a woman) compliments Speaker 47 (a woman)"; The Resident S3E17: Doll to a
-# male doctor, "Hold on, handsome", both voices guessed a woman's). So a same-sex find is asked
+# Willy: "Speaker 49 (a woman) compliments Speaker 47 (a woman)"). (The Resident S3E17's Doll,
+# once given here as a woman, is a man performing in drag: his "Hold on, handsome" to a male
+# doctor is same-sex, 1.18.202.) So a same-sex find is asked
 # about once more with no voice guesses at all. Only a man-and-woman answer that quotes words
 # saying so (a he/she, "handsome", a husband, a name it was told) changes anything: small models
 # lean to "a man and a woman" when they can't tell, and that mustn't undo a real couple.

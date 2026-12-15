@@ -1000,7 +1000,10 @@
     "um i think hr would discourage me from reading these out loud",
     "of spending vd with a scalpel in my hand",
     "well to be fair you did have a slight technical malfunction",
-    "when you hit the emergency brake"
+    "when you hit the emergency brake",
+    "me me yes you mr handsome",
+    "i will serenade you with dolly's hit kiss it and make it all better",
+    "you better give me some sugar"
    ],
    "kept": [
     "mine or yours",
@@ -1341,7 +1344,10 @@
     "of spending vd with a scalpel in my hand": "sexref",
     "well to be fair you did have a slight technical malfunction": "sexref",
     "when you hit the emergency brake": "sexref",
-    "wink wink high literature indeed": "sexref"
+    "wink wink high literature indeed": "sexref",
+    "me me yes you mr handsome": "samesex",
+    "i will serenade you with dolly's hit kiss it and make it all better": "samesex",
+    "you better give me some sugar": "samesex"
    },
    "notes": [
     "Nic (Nic Nevin) is a character's name: a swear heard where 'Nic' fits is the name.",
@@ -1416,6 +1422,42 @@
       "kiss_ss:all"
      ],
      "why": "Jake and Gregg's goodbye ('I'll see you at home') and quick kiss (too quick for the picture checks)"
+    },
+    {
+     "title": "The Resident",
+     "episode": [
+      4,
+      9
+     ],
+     "after": "she told them she's pregnant",
+     "start_at": [
+      "why is it taking so long hey hey",
+      -0.5
+     ],
+     "end_at": [
+      "her blood pressure's dropping",
+      1.0
+     ],
+     "kind": "Same-sex affection · two men",
+     "for": [
+      "samesex"
+     ],
+     "why": "Jake and Gregg on the bench waiting for Tina, leaning together and his hand on Jake's arm"
+    },
+    {
+     "title": "The Resident",
+     "episode": [
+      3,
+      17
+     ],
+     "after": "you know what dolly always said",
+     "from": "hold on handsome",
+     "before": "we're gonna order some more tests and we'll be right back",
+     "kind": "Same-sex romance",
+     "for": [
+      "samesex"
+     ],
+     "why": "S3E17: Doll E. Wood, a man performing in drag, flirts with Dr. Bell (\"Hold on, handsome\") and offers to serenade him"
     }
    ]
   },

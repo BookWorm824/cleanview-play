@@ -17,6 +17,17 @@ KISSING = {"kiss_ss": "all", "kiss_os": "passionate", "sex": True, "nudity": Tru
            "look": True, "reader": "claude"}
 
 
+class CouplesComforting(unittest.TestCase):
+    """S4E9's bench (1.18.202): a husband's hand on his husband's arm while they wait for news
+    was "fine" by the rule that a comforting touch at a hospital is."""
+
+    def test_rule(self):
+        rules = " ".join(cc.PIC_RULES.split())
+        self.assertIn("Between two people who are a couple, though, any affectionate touch "
+                      "counts, comforting too", rules)
+        self.assertIn("a hand on the other's arm", rules)
+
+
 class Choices(unittest.TestCase):
     def test_only_for_kissing_sex_or_nudity(self):
         self.assertTrue(engine.close_wanted({"kiss_ss": "all"}))
@@ -89,22 +100,24 @@ class ThroughTheWholeLook(unittest.TestCase):
                     if "0:00:20 to 0:00:40" in label:
                         found["close"] = [{"sheet": k, "from_tile": 11, "to_tile": 14}]
                 return found, None
-            # the closer look: 28-35 s (29-34 padded), tiles half a second apart: 8 is 31.5 s
-            return {"found": [{"sheet": 1, "from_tile": 8, "to_tile": 8, "what": "kissing",
+            # the closer look: 28-35 s (29-34 padded), 4 big stills a sheet half a second
+            # apart: sheet 2 is 30-32 s, its tile 4 is 31.5 s
+            return {"found": [{"sheet": 2, "from_tile": 4, "to_tile": 4, "what": "kissing",
                                "who": "two men", "level": "light", "why": "a quick kiss"}]}, None
         with mock.patch.object(cc, "ask", ask), \
                 mock.patch.object(engine, "pictures_wanted", lambda p, o: "kissing"):
             finds, n = engine.whole_picture(video, work, 60, KISSING, [], [])
         self.assertEqual(len(asked), 2)
         self.assertIn("one every 0.5 seconds", asked[1][0])
+        self.assertIn("2 across and 2 down", asked[1][0])
         sheets = sorted((work / "close_sheets").glob("*.jpg"))
-        self.assertEqual(len(sheets), 1)                   # 28-35 s: 14 stills, one sheet
+        self.assertEqual(len(sheets), 4)                   # 28-35 s: 14 stills, 4 a sheet
         (kiss,) = finds
         self.assertLessEqual(kiss["s"], 31.5)
         self.assertGreaterEqual(kiss["e"], 31.5)
         self.assertLess(kiss["e"] - kiss["s"], 2)
         self.assertTrue(kiss["label"].startswith("Kiss"))
-        self.assertEqual(n, 3 * 20 + 20)
+        self.assertEqual(n, 3 * 20 + 4 * 4)
 
     def test_no_closer_look_without_kissing(self):
         work = Path(tempfile.mkdtemp())

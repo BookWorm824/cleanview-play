@@ -264,6 +264,10 @@ touch", then "keeping clean view as a save program only add a play now feature f
   can be for a kissing choice (The Resident S4E7), the whole-picture look takes one still a
   second, and a second, closer look where two people are close. All in the shared engine and
   start-page wording; nothing in Play's own files calls chat_sheets or the picture review.
+  CleanView 1.18.202 merged (1.0.113): a proven same-sex couple's scenes listed whole in the
+  final review, a couple's comforting touch counts, the closer look uses 4 big stills a sheet,
+  "screwed up" counts with mild words, The Resident S3E17 and S4E9 taught. Engine only; no
+  change to scene or mute data, so nothing in Play's own files.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2593,6 +2597,44 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   and `whole_picture` has them looked at as the whole video is; the finds join the others.
   How much longer it takes depends on how much of a video has people close; not tried on a
   real video with Claude. `test_close_look.py`.
+- A couple's comforting touch, and big stills in the closer look (1.18.202, 2026-12-14; the
+  owner, of S4E9 cleaned again on 1.18.201: "still spots in the cleaned copy - hand holding",
+  "18:59", "19:12", "how did CleanView miss the hand holding? it wasn't subtle", then
+  "Four-to-a-sheet stills" and "Yes, both"). Jake and Gregg on the bench waiting for news of
+  Tina, leaning together and Gregg's hand on Jake's arm (18:57-19:14 in her copy). Tried with
+  Claude (Opus) on that stretch at 20 small stills a sheet and 4 big ones (`picture_review(
+  grid=)`, any size of sheet), with and without being told they're a couple: all missed it,
+  since `PIC_RULES` said a touch comforting someone "at a hospital bed" is fine. It now says
+  that between a couple any affectionate touch counts, comforting too (holding hands, a hand
+  on the arm, back, knee or hand, leaning into each other); then all four caught it (and the
+  bench before it, 18:35-18:57, the two pressed together while Kit talks). On S2E18's
+  undressing (3:11 in her clean copy) the small stills were called immodest clothing (not
+  removed) and the big ones part of the bedroom scene (removed), so the closer look uses
+  `CLOSE_GRID` 2 x 2 at `CLOSE_WIDTH` 784 pixels, still two a second; `CLOSE_MOST` is 5
+  minutes. Taught for S4E9 (samesex): from "Why is it taking so long? Hey, hey." (-0.5 s) to
+  "Her blood pressure's dropping." (+1 s), "Same-sex affection · two men". Her "screwup" (27:20
+  in tonight's copy) was muted there (silent over the word); the November copy had it.
+  `test_close_look.CouplesComforting`, `test_resident_s4e7.BenchS4E9`.
+  A proven couple's scenes together go whole (the owner: "its still pretty obvious that the 2
+  men are 'involved'", "Lets add where if the episode obviously proves they are a couple, the
+  scenes is removed"). The final review (`cc.review_types`, `COUPLE_SCENES`, only with
+  same-sex ticked) lists every scene where a same-sex couple the episode makes clear
+  (married, partners, dating, adopting...) are together as a samesex missed_scene, first line
+  to last, even with nothing romantic said; `apply_review` cuts it. Not for one of them alone,
+  a crowd, or friends. Tried with Claude (Opus) on S4E9: nine scenes of Jake and Gregg (the
+  dinner party 2:32-4:01, at Tina's bedside, waiting, told of the baby, losing the adoption
+  37:13-37:46), about 8.5 minutes. Cloud only: the AI on this PC has no final review. That same
+  review called "I wasn't a screwup" a false alarm (a failure, not "screw you"), which unticks
+  it; the review is now told 'screwed up', 'screw-up', 'screwup' count with mild words, as
+  her ticks in 1.18.193 said. S3E17 (the owner: "another episode good for teaching"): Doll E.
+  Wood is a man (Joseph) performing in drag; 1.18.201 wrongly said Doll was a woman (in
+  `cc.TYPE_TEXT["samesex"]`, a comment, a test and the note above, where "Claude's Doll scene"
+  was in fact right). Claude is now told a man in drag is a man, and his flirting with male
+  doctors is samesex. Taught for the-resident (samesex): "Me? Me? Yes, you, Mr. Handsome.",
+  "I will serenade you with Dolly's hit...", "You better give me some sugar."; for S3E17 a cut
+  from "Hold on, handsome." to before "We're gonna order some more tests" (12:29-12:40).
+  `test_same_sex_by_words.DollIsAMan`, `.CoupleScenes`, `.ScrewupCounts`,
+  `test_resident_s4e7.DollS3E17`.
 - Subtitles found whatever the title, fireballs aren't gunshots, Explosions box (1.18.199, 2026-12-14; the
   owner, of X-Men - The Last Stand (teens, laptop, 1.18.196): "it said some fireballs sound like
   gunshots", "why couldnt it find subtitles", "i want clean view to be able to look for
