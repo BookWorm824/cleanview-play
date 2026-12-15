@@ -259,6 +259,11 @@ touch", then "keeping clean view as a save program only add a play now feature f
   settings), Graphic now means someone badly hurt by another person, and the local blood check
   asks the cause (nosebleeds, minor or accidental blood become "Blood from accidents"). Play
   skips by the review page's ticks, so nothing was needed in cvplay.py.
+  CleanView 1.18.201 merged (1.0.112): same-sex labels only when the words show it (a woman
+  flirting with a man is never same-sex), a same-sex couple's everyday talk counts, taught scenes
+  can be for a kissing choice (The Resident S4E7), the whole-picture look takes one still a
+  second, and a second, closer look where two people are close. All in the shared engine and
+  start-page wording; nothing in Play's own files calls chat_sheets or the picture review.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2542,6 +2547,52 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   executions, cruelty"). Graphic violence's line: "someone badly hurt by another person:
   bloody wounds, bloody bodies". Not tried with the AI helper on a real video (the graphics
   card); `test_nosebleed.py`, start page pictured on a hidden desktop.
+- A man and a woman flirting isn't same-sex (1.18.201, 2026-12-14; the owner: "i notice a lot
+  of wrong same sex labels", "it mislablled man and woman talking as same sex"). The readers on
+  this PC see a man/woman guess for each voice; when both guesses are wrong, a man and a woman
+  read as two women or two men (Free Willy's "Speaker 49 (a woman) compliments Speaker 47 (a
+  woman)"; The Resident S3E17, Doll to a male doctor, "Hold on, handsome", both voices guessed
+  a woman's). `ai.between_by_words` asks once more with no voice guesses (names, he/she, what
+  someone is called, boyfriend/wife...) and wants the words that show it; a man-and-a-woman
+  answer counts only when its quote is in the lines and could show it (`_shows_who`:
+  `WHO_CUES`, handsome/pretty/sir/ma'am... `_SAYS_WHO`, a name from `who_is_who`), since small
+  models lean to "a man and a woman" when they can't tell. `romance_scenes`: a same-sex find
+  the words say is a man and a woman becomes "mf" (no scene); `classify_dialogue`: a samesex
+  line it says so of loses samesex (its other kinds stay). "Can't tell", a quote that shows
+  nothing, or no answer leaves it as before. Claude, ChatGPT and Gemini (`cc.TYPE_TEXT`,
+  `review_types`): "handsome" is said to a man, a woman flirting with a man is never samesex,
+  and when you can't tell both are the same sex it isn't. Of the 94 same-sex scenes and 262
+  lines in the past scans here nearly all were real couples (The Rookie, The Resident,
+  Tracker...); the wrong ones were voice guesses (3, two already offered unticked) and
+  Claude's Doll scene. Not tried with the AI helper on a real video (the graphics card);
+  `test_same_sex_by_words.py`.
+  Also in 1.18.201, The Resident S4E7 (the owner: "resident S4 e7 - Cleanview missed 2 men
+  kissing", "22:09", "up stills", "Every second, all", and "the 'I'll see you at home' stuff
+  like that for same sex should be removed"). Jake and Gregg's goodbye kiss is under a second,
+  between Claude's stills at 22:08 and 22:10 (this PC's check, once a second, scored it 0.05).
+  Claude/ChatGPT/Gemini's look at the whole picture is now one still a second
+  (`STILL_EVERY`, `SHEET_SECS` 20 s a sheet; `picture_review(step=)`, a found stretch
+  reaching 0.75 of a step before and 1.25 after): twice the sheets, about twice the time and
+  plan; step 3's note says "one every second" and "two long chats' worth". The chat's stills
+  carry how far apart they are (`chat_sheets` -> (path, start, step); a video's sheets from
+  before say nothing in `sheets/every.txt` and are 2 s). Taught for S4E7 a cut from "All
+  right. I'll see you at home." to just after "Okay. Bye. Okay?" ("Kiss · two men", for
+  `kiss_ss:all`): taught scenes can be for a kissing choice (`taught_ticks`: "kiss_ss:all",
+  "kiss_os:passionate"...). A same-sex couple's everyday couple talk (goodbyes, pet names,
+  "love you") is samesex for every reader (`ai.LINE_TYPES`, `cc.TYPE_TEXT`). Not seen here
+  (the video isn't on this PC). `test_resident_s4e7.py`.
+  Two stills a second where two people are close (the owner: "is it possible when 2 people
+  are together to do 2 stills per second in clean view until they are apart", "Yes, add to
+  1.18.201"). This PC's picture scan can't tell it (its "two people" share was over 0.5 in
+  65% of S4E7), so the whole-picture look marks it: with kissing, sex scenes or nudity removed
+  (`close_wanted`), `picture_review(close=[])` asks for "close" stretches too (`cc.CLOSE_ASK`:
+  hugging, faces near, leaning in, lying together, a goodbye up close; not just talking near
+  each other, a crowd, a doctor and patient), each a step wider; `close_spans` pads them
+  `CLOSE_PAD` (1 s), joins ones within `CLOSE_JOIN` (2 s), at most `CLOSE_MOST` (15 min) a
+  video; `close_sheets` takes a still every `CLOSE_EVERY` (0.5 s) of them (work/close_sheets)
+  and `whole_picture` has them looked at as the whole video is; the finds join the others.
+  How much longer it takes depends on how much of a video has people close; not tried on a
+  real video with Claude. `test_close_look.py`.
 - Subtitles found whatever the title, fireballs aren't gunshots, Explosions box (1.18.199, 2026-12-14; the
   owner, of X-Men - The Last Stand (teens, laptop, 1.18.196): "it said some fireballs sound like
   gunshots", "why couldnt it find subtitles", "i want clean view to be able to look for

@@ -145,8 +145,19 @@ class Stills(unittest.TestCase):
         for k in range(1, 6):
             (work / "sheets" / f"sheet_{k:04d}.jpg").write_bytes(b"jpg")
         got = engine.chat_sheets("none.mkv", work, 50, 100)
-        self.assertEqual([(Path(p).name, t) for p, t in got],
-                         [("sheet_0002.jpg", 40.0), ("sheet_0003.jpg", 80.0)])
+        # sheets from before 1.18.201 say nothing: a still every 2 seconds, 40 s a sheet
+        self.assertEqual([(Path(p).name, t, e) for p, t, e in got],
+                         [("sheet_0002.jpg", 40.0, 2.0), ("sheet_0003.jpg", 80.0, 2.0)])
+
+    def test_new_sheets_one_still_a_second(self):
+        work = Path(tempfile.mkdtemp())
+        (work / "sheets").mkdir()
+        for k in range(1, 6):
+            (work / "sheets" / f"sheet_{k:04d}.jpg").write_bytes(b"jpg")
+        (work / "sheets" / "every.txt").write_text("1")
+        got = engine.chat_sheets("none.mkv", work, 25, 50)
+        self.assertEqual([(Path(p).name, t, e) for p, t, e in got],
+                         [("sheet_0002.jpg", 20.0, 1.0), ("sheet_0003.jpg", 40.0, 1.0)])
 
     @unittest.skipUnless(support.FFMPEG, "no ffmpeg here")
     def test_just_that_stretch_otherwise(self):
@@ -156,9 +167,10 @@ class Stills(unittest.TestCase):
                         "testsrc=size=160x120:rate=10:duration=100", str(video)], check=True,
                        capture_output=True)
         got = engine.chat_sheets(video, work, 10, 90)
-        self.assertEqual([t for p, t in got], [10.0, 50.0, 90.0][:len(got)])
-        self.assertGreaterEqual(len(got), 2)
-        self.assertTrue(all(Path(p).exists() for p, t in got))
+        self.assertEqual([t for p, t, e in got], [10.0, 30.0, 50.0, 70.0][:len(got)])
+        self.assertTrue(all(e == 1.0 for p, t, e in got))
+        self.assertGreaterEqual(len(got), 4)
+        self.assertTrue(all(Path(p).exists() for p, t, e in got))
         self.assertEqual(engine.chat_sheets(video, work, 10, 90), got)    # made once
 
 

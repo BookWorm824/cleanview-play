@@ -2760,10 +2760,10 @@ class App(tk.Tk):
         if self.opts["look"].get():
             self.cloud_note.config(
                 text=f"{n} gets the words that are said, plus still pictures from the video (one "
-                     f"every 2 seconds, small), never the sound. It looks through them all, checks "
+                     f"every second, small), never the sound. It looks through them all, checks "
                      f"each scene the other checks found, and reviews everything. This uses more "
-                     f"of your {n} {'allowance' if p == 'gemini' else 'plan'}: roughly a long "
-                     f"chat's worth per episode.")
+                     f"of your {n} {'allowance' if p == 'gemini' else 'plan'}: roughly two long "
+                     f"chats' worth per episode.")
         else:
             self.cloud_note.config(
                 text=f"Only the words that are said are sent to {n}, never the video or sound. "

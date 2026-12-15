@@ -4540,6 +4540,23 @@ def saved_scan(work, video, opts, groups):
     return st
 
 
+# The filters a taught scene can be for: each box ticked, and each kissing choice as
+# "kiss_ss:all" / "kiss_ss:passionate" (1.18.201; The Resident S4E7's goodbye kiss, a quick
+# one, is cut only when same-sex kissing is set to cut all of them).
+KISS_CHOICES = ("kiss_os", "kiss_ss")
+
+
+def taught_ticks(o):
+    """The filters on now, for `learn.title_scenes`: the ticked boxes and the kissing choices
+    ("kiss_os:passionate" when man & woman kissing cuts passionate ones; "cut all" counts
+    for a passionate kiss too, so a scene for the passionate ones lists both)."""
+    on = {k for k, v in o.items() if v is True}
+    for k in KISS_CHOICES:
+        if isinstance(o.get(k), str) and o[k] in ("all", "passionate"):
+            on.add(f"{k}:{o[k]}")
+    return on
+
+
 def add_new_lessons(st, reused=False):
     """Add to a scan the lines and scenes CleanView has learned since it was made (shared
     lessons from reports, her own, scenes taught for this title), each only for a filter
@@ -4619,7 +4636,7 @@ def add_new_lessons(st, reused=False):
     dur = st.get("duration") or max((l["e"] for l in lines), default=0)
     n_scenes = 0
     for sc in learn.title_scenes(key, title_name(st.get("path")), lines,
-                                 {k for k, v in full_opts(o).items() if v is True},
+                                 taught_ticks(full_opts(o)),
                                  episode=episode_of(st.get("path"))):
         if any(learn.same_lesson(x.get("learned"), sc["learned"]) and x["s"] < sc["e"]
                and sc["s"] < x["e"]
@@ -5323,40 +5340,124 @@ def _pic_wanted(f, o):
     return None
 
 
+# One still a second for Claude/ChatGPT/Gemini's look at the picture (1.18.201, 2026-12-14;
+# the owner, of The Resident S4E7's goodbye kiss at 22:09, between the stills at 22:08 and
+# 22:10: "up stills", "Every second, all"; it was one every 2 seconds). Twice the sheets, so
+# that look takes about twice as long and twice as much of their plan. Sheets made before
+# say how far apart their stills are in "every.txt" (none: 2 seconds).
+STILL_EVERY = 1.0
+SHEET_TILES = 20                     # 5 across, 4 down
+SHEET_SECS = STILL_EVERY * SHEET_TILES
+OLD_STILL_EVERY = 2.0
+
+
+def sheet_fps(every):
+    return f"fps={1 / every:g}" if every <= 1 else f"fps=1/{every:g}"
+
+
+# Two stills a second where two people are close (1.18.201, 2026-12-14; the owner: "is it
+# possible when 2 people are together to do 2 stills per second in clean view until they are
+# apart", "Yes"). The look through the whole picture marks where they are (`cc.CLOSE_ASK`);
+# those stretches, `CLOSE_PAD` wider, are looked at again `CLOSE_EVERY` apart, only when
+# kissing, sex scenes or nudity are removed, at most `CLOSE_MOST` seconds of them a video.
+CLOSE_EVERY = 0.5
+CLOSE_PAD = 1.0
+CLOSE_JOIN = 2.0
+CLOSE_MOST = 900.0
+
+
+def close_wanted(o):
+    """Is a closer look where two people are close worth it with these choices?"""
+    return any(o.get(k) in ("all", "passionate") for k in KISS_CHOICES) or \
+        any(o.get(k) is True for k in ("sex", "nudity", "implied"))
+
+
+def close_spans(close, dur):
+    """[(start, end)] to look at again: each close stretch padded, joined when near, within
+    the video, at most `CLOSE_MOST` seconds in all (in time order)."""
+    out = []
+    for c in sorted(close, key=lambda c: c["s"]):
+        a = max(0.0, float(c["s"]) - CLOSE_PAD)
+        b = min(float(dur), float(c["e"]) + CLOSE_PAD) if dur else float(c["e"]) + CLOSE_PAD
+        if b <= a:
+            continue
+        if out and a <= out[-1][1] + CLOSE_JOIN:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    left, kept = CLOSE_MOST, []
+    for a, b in out:
+        if left <= 0:
+            break
+        kept.append((round(a, 2), round(min(b, a + left), 2)))
+        left -= kept[-1][1] - a
+    return kept
+
+
+def close_sheets(path, work, spans):
+    """Stills `CLOSE_EVERY` apart of each stretch, 20 to a sheet. [(sheet_path, start)]."""
+    d = Path(work) / "close_sheets"
+    if d.exists():
+        shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    out, span = [], CLOSE_EVERY * SHEET_TILES
+    for n, (a, b) in enumerate(spans):
+        cl.run([cl._tool("ffmpeg"), "-v", "error", "-y", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}",
+                "-i", str(path), "-map", "0:v:0", "-vf",
+                f"{sheet_fps(CLOSE_EVERY)},scale=320:-2,tile=5x4:padding=4:color=white",
+                "-q:v", "4", str(d / f"close_{n:03d}_%03d.jpg")], capture_output=True)
+        out += [(str(f), a + k * span)
+                for k, f in enumerate(sorted(d.glob(f"close_{n:03d}_*.jpg")))]
+    return out
+
+
+def sheets_every(d):
+    """How far apart the stills on the sheets in folder d are (seconds)."""
+    try:
+        return float((Path(d) / "every.txt").read_text().strip())
+    except (OSError, ValueError):
+        return OLD_STILL_EVERY
+
+
 def make_sheets(path, work, dur):
-    """Stills every 2 seconds, 20 to a sheet (5 x 4), each sheet 40 seconds."""
+    """Stills every `STILL_EVERY` seconds, 20 to a sheet (5 x 4), each sheet `SHEET_SECS`."""
     d = Path(work) / "sheets"
     if d.exists():
         shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     r = cl.run([cl._tool("ffmpeg"), "-v", "error", "-i", str(path), "-map", "0:v:0", "-vf",
-                "fps=1/2,scale=320:-2,tile=5x4:padding=4:color=white", "-q:v", "4",
-                str(d / "sheet_%04d.jpg")], capture_output=True)
+                f"{sheet_fps(STILL_EVERY)},scale=320:-2,tile=5x4:padding=4:color=white",
+                "-q:v", "4", str(d / "sheet_%04d.jpg")], capture_output=True)
     files = sorted(d.glob("sheet_*.jpg"))
     if not files:
         raise RuntimeError("couldn't take stills from the video")
-    return [(str(f), k * 40.0) for k, f in enumerate(files)]
+    (d / "every.txt").write_text(f"{STILL_EVERY:g}")
+    return [(str(f), k * SHEET_SECS) for k, f in enumerate(files)]
 
 
 def chat_sheets(path, work, a, b):
     """Stills of a to b for the chat to look at (the owner 2026-11-08: "you are supposed to view
-    photos as well"), 20 to a sheet 2 s apart like make_sheets: the whole video's sheets when
-    the picture was already looked through, else new ones of just that stretch.
-    Returns [(sheet_path, start_seconds)]."""
-    old = sorted((Path(work) / "sheets").glob("sheet_*.jpg"))
-    if old and (len(old) - 1) * 40 + 40 >= b:
-        return [(str(f), k * 40.0) for k, f in enumerate(old) if k * 40 < b and k * 40 + 40 > a]
+    photos as well"), 20 to a sheet like make_sheets: the whole video's sheets when the
+    picture was already looked through, else new ones of just that stretch.
+    Returns [(sheet_path, start_seconds, seconds between stills)]."""
+    whole = Path(work) / "sheets"
+    old = sorted(whole.glob("sheet_*.jpg"))
+    step = sheets_every(whole)
+    span = step * SHEET_TILES
+    if old and len(old) * span >= b:
+        return [(str(f), k * span, step) for k, f in enumerate(old)
+                if k * span < b and k * span + span > a]
     d = Path(work) / "chat_sheets"
     d.mkdir(parents=True, exist_ok=True)
-    stem = f"look_{int(a)}_{int(b)}"
+    stem = f"look{STILL_EVERY:g}_{int(a)}_{int(b)}"
     have = sorted(d.glob(stem + "_*.jpg"))
     if not have:
         cl.run([cl._tool("ffmpeg"), "-v", "error", "-y", "-ss", f"{a:.2f}", "-t", f"{b - a:.2f}",
                 "-i", str(path), "-map", "0:v:0", "-vf",
-                "fps=1/2,scale=320:-2,tile=5x4:padding=4:color=white", "-q:v", "4",
-                str(d / (stem + "_%03d.jpg"))], capture_output=True)
+                f"{sheet_fps(STILL_EVERY)},scale=320:-2,tile=5x4:padding=4:color=white",
+                "-q:v", "4", str(d / (stem + "_%03d.jpg"))], capture_output=True)
         have = sorted(d.glob(stem + "_*.jpg"))
-    return [(str(f), a + k * 40.0) for k, f in enumerate(have)]
+    return [(str(f), a + k * SHEET_SECS, STILL_EVERY) for k, f in enumerate(have)]
 
 
 def scene_sheet(path, sc, work):
@@ -5542,7 +5643,7 @@ def pictures_wanted(path, o):
 
 
 def whole_picture(path, work, dur, o, asr, cues, progress=None, cancel=None):
-    """Claude/ChatGPT looks through stills of the whole video (one every 2 s) for what's
+    """Claude/ChatGPT looks through stills of the whole video (one a second) for what's
     wanted, with what's said and heard around each as context. Needs only the video, what was
     heard and the subtitles, so it can run while the PC does its own checks (1.18.46).
     Returns (its finds, each with the label it counts as; how many stills it saw)."""
@@ -5556,12 +5657,26 @@ def whole_picture(path, work, dur, o, asr, cues, progress=None, cancel=None):
 
     def heard(a, b):
         return heard_between(asr, cues, a, b)
+    close = [] if close_wanted(o) else None
     finds = cc.picture_review(sheets, wanted,
-                              progress=lambda f, n="": say(0.05 + 0.6 * f, "is looking through "
+                              progress=lambda f, n="": say(0.05 + 0.5 * f, "is looking through "
                                                            "the whole picture" + also(n)),
-                              context=heard, cancel=cancel)
+                              context=heard, cancel=cancel, step=STILL_EVERY, close=close)
+    n_stills = len(sheets) * SHEET_TILES
+    spans = close_spans(close or [], dur)
+    if spans:
+        say(0.55, "is taking more stills where two people are close")
+        more = close_sheets(path, work, spans)
+        if cancel and cancel():
+            raise KeyboardInterrupt
+        if more:
+            finds += cc.picture_review(
+                more, wanted, context=heard, cancel=cancel, step=CLOSE_EVERY,
+                progress=lambda f, n="": say(0.57 + 0.08 * f, "is looking closer where two "
+                                             "people are close" + also(n)))
+            n_stills += len(more) * SHEET_TILES
     finds = [dict(f, label=_pic_wanted(f, o)) for f in finds]
-    return [f for f in finds if f["label"]], len(sheets) * 20
+    return [f for f in finds if f["label"]], n_stills
 
 
 def look_at_picture(path, work, dur, scenes, o, asr, progress=None, cancel=None, cues=None,
@@ -7550,7 +7665,7 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
     # would have failed the whole scan; found by the CleanView Play chat), ticked, within the
     # video, what's said in it.
     for sc in learn.title_scenes(key, title_name(path), lines,
-                                 {k for k, v in o.items() if v is True},
+                                 taught_ticks(o),
                                  episode=episode_of(path)):
         if any(learn.same_lesson(x.get("learned"), sc["learned"]) and x["s"] < sc["e"]
                and sc["s"] < x["e"]

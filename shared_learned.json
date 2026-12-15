@@ -1395,6 +1395,27 @@
       "casual"
      ],
      "why": "S2E18: Kit explains \"FOW\": she dates around, and Randolph is her current flavor of the week (sound muted)"
+    },
+    {
+     "title": "The Resident",
+     "episode": [
+      4,
+      7
+     ],
+     "after": "he had to retire because of me",
+     "start_at": [
+      "all right i'll see you at home",
+      -0.2
+     ],
+     "end_at": [
+      "okay bye okay",
+      1.5
+     ],
+     "kind": "Kiss · two men",
+     "for": [
+      "kiss_ss:all"
+     ],
+     "why": "Jake and Gregg's goodbye ('I'll see you at home') and quick kiss (too quick for the picture checks)"
     }
    ]
   },

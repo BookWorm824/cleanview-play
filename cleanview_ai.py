@@ -1422,7 +1422,7 @@ LINE_TYPES = {
                "setting people up, dating apps, being in love, marriage, family, drinking together"),
     "samesex": ("clearly refers to romance, dating, attraction or a sexual relationship between "
                 "two men or two women (for example a man saying 'my boyfriend', 'her wife', "
-                "'he's gay'). NOT: a man and a woman together (dating, engaged or married), friends, "
+                "'he's gay'), including such a couple's everyday couple talk to each other: goodbyes like 'I'll see you at home', pet names, 'love you'. NOT: a man and a woman together (dating, engaged or married), friends, "
                 "coworkers, police or business partners, family, 'gay' "
                 "meaning happy or cheerful (an old song, 'gay apparel')"),
     "oppsex": ("says an unmarried man and woman live together or sleep together, now or in "
@@ -1675,6 +1675,14 @@ def classify_dialogue(lines, wanted, progress=None, cancel=None, chunk=25, overl
                 found.setdefault(i, set()).add(t)
         except Exception:
             continue
+    # a same-sex line once more with no voice guesses (1.18.201): a man and a woman isn't
+    for i in [i for i, ts in found.items() if "samesex" in ts]:
+        if cancel and cancel():
+            raise KeyboardInterrupt
+        if between_by_words(lines, i - 6, i + 2, people, lines[i]["text"]) == "mf":
+            found[i].discard("samesex")
+            if not found[i]:
+                del found[i]
     if progress:
         progress(1.0)
     return found
@@ -2303,6 +2311,57 @@ def who_seen(who, see):
     return who
 
 
+# Who it's between, from the words alone (1.18.201, 2026-12-14; the owner: "it mislablled man
+# and woman talking as same sex"). The readers are shown a man/woman guess for every voice, and
+# when both guesses are wrong a man and a woman flirting reads as two women or two men (Free
+# Willy: "Speaker 49 (a woman) compliments Speaker 47 (a woman)"; The Resident S3E17: Doll to a
+# male doctor, "Hold on, handsome", both voices guessed a woman's). So a same-sex find is asked
+# about once more with no voice guesses at all. Only a man-and-woman answer that quotes words
+# saying so (a he/she, "handsome", a husband, a name it was told) changes anything: small models
+# lean to "a man and a woman" when they can't tell, and that mustn't undo a real couple.
+_SAYS_WHO = re.compile(r"\b(handsome|pretty|beautiful|gorgeous|sir|ma'?am|madam|mister|"
+                       r"miss|mrs|ms|mr|ladies|gentlem[ae]n|dude|bro|babe)\b", re.I)
+
+
+def _shows_who(words, people):
+    """Whether the quoted words could show someone is a man or a woman."""
+    low = words.lower()
+    toks = set(re.findall(r"[a-z']+", low))
+    if toks & (WHO_CUES["man"] | WHO_CUES["woman"]) or _SAYS_WHO.search(words):
+        return True
+    return any(re.search(rf"\b{re.escape(n.lower())}\b", low) for n in (people or {}))
+
+
+def between_by_words(lines, lo, hi, people=None, focus=None):
+    """"mm", "ff", "mf" or "?": who the romance in lines lo..hi is between, judged from the
+    words alone (names, he/she, what people are called), with no voice guesses shown.
+    "mf" only when it quotes words from there that show it."""
+    lo, hi = max(0, lo), min(len(lines) - 1, hi)
+    text = "\n".join((f"{lines[i]['who']}: " if lines[i].get("who") else "") + lines[i]["text"]
+                     for i in range(lo, hi + 1))
+    schema = {"type": "object", "properties": {
+        "between": {"type": "string", "enum": list(BETWEEN) + ["can't tell"]},
+        "words": {"type": "string"}}, "required": ["between", "words"]}
+    q = ("Here is part of a conversation from a TV show or movie:\n\n" + text +
+         who_here(people, text) + "\n\n" +
+         (f'Look at the line "{focus}". ' if focus else "") +
+         "From the words alone, who is the romance, flirting or attraction here between: two "
+         "men, two women, or a man and a woman? Use names, he/she/him/her, what someone is "
+         "called ('handsome' is said to a man; 'pretty' or 'beautiful' mostly to a woman; "
+         "'sir', 'ma'am') and words like boyfriend, girlfriend, husband or wife. Copy the exact "
+         "words that show it. If the words don't show it, answer can't tell.")
+    try:
+        a = chat(q, schema=schema, timeout=120)
+    except Exception:
+        return "?"
+    got = BETWEEN.get(a.get("between"), "?")
+    words = str(a.get("words", ""))
+    if got == "mf" and not (len(_letters(words)) >= 3 and _letters(words) in _letters(text)
+                            and _shows_who(words, people)):
+        return "?"          # no words that show it: a guess
+    return got
+
+
 def _voices_mixed(genders, lo, hi):
     """A man's and a woman's voice both heard in lines lo..hi (the flirting and the lines
     around it). The model can't tell from names alone who's a man or a woman (Castle S2E1,
@@ -2666,6 +2725,9 @@ def romance_scenes(lines, genders, progress=None, cancel=None, notes=None, peopl
             continue
         between = BETWEEN.get(b.get("between")) or BETWEEN.get(a.get("between")) or "?"
         between = _between_checked(between, str(a.get("what", "")))
+        if between in ("mm", "ff") and between_by_words(
+                lines, max(min(conv), lo - 2), min(max(conv), hi + 2), people) == "mf":
+            between = "mf"      # the words say a man and a woman: the voice guesses were wrong
         found.append({"s": lines[min(idx)]["s"], "e": lines[max(idx)]["e"], "between": between,
                       "what": str(a.get("what", ""))[:120],
                       "mixed": between in ("mm", "ff") and _voices_mixed(genders, lo, hi)})

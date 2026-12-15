@@ -129,8 +129,9 @@ class SheetsAreTheSameEachRun(unittest.TestCase):
         work = support.SANDBOX / "sheets-work"
         first = [Path(p).read_bytes() for p, _ in engine.make_sheets(video, work, 50)]
         second = [Path(p).read_bytes() for p, _ in engine.make_sheets(video, work, 50)]
-        self.assertEqual(len(first), 2)
+        self.assertEqual(len(first), 3)         # one still a second, 20 s a sheet (1.18.201)
         self.assertEqual(first, second)
+        self.assertEqual((work / "sheets" / "every.txt").read_text(), "1")
 
 
 if __name__ == "__main__":

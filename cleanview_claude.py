@@ -453,7 +453,7 @@ TYPE_TEXT = {
               "up, dating apps, being in love, flirting with nothing sexual said",
     "samesex": "same-sex romance or relationships, including flirting or romantic interest "
                "between two men or two women, including their tender lines to each other "
-               "('I thought I'd lost you'). Only when both are men or both are women. Work out "
+               "('I thought I'd lost you') and their everyday couple talk: goodbyes and see-you-laters ('I'll see you at home', 'Bye, babe'), pet names, 'love you', plans as a couple (the owner, The Resident S4E7). Only when both are men or both are women. Work out "
                "who each person is from the whole dialogue, not the voice guess (man's/woman's "
                "voice), which is often wrong: someone the others call 'she' or 'her', or who "
                "has a woman's name, is a woman even when her lines are tagged as a man's voice "
@@ -461,7 +461,10 @@ TYPE_TEXT = {
                "boyfriend, wife, husband or ex against who that person is: a woman asked 'How's "
                "your girlfriend?' who says they broke up is in a same-sex relationship. Not: a "
                "man and a woman together (dating, engaged or "
-               "married); 'gay' meaning happy or cheerful (an old "
+               "married, or flirting: 'handsome' is said to a man, so a woman calling a man "
+               "handsome is a man and a woman; The Resident's Doll, a woman, saying 'Hold on, "
+               "handsome' to a male doctor isn't samesex); when you can't tell both are men or "
+               "both are women, it isn't samesex; 'gay' meaning happy or cheerful (an old "
                "song, 'gay apparel'), which is only a word, never this kind of line",
     "oppsex": "an unmarried man and woman living or sleeping together, now or in the past "
               "('my girlfriend kicked me out', 'we're dividing the furniture'). Not: two "
@@ -659,7 +662,13 @@ SEEN_SCHEMA = {"type": "object", "properties": {
     k: v for k, v in CHAT_SCHEMA["properties"].items() if k != "look_at"},
     "required": [k for k in CHAT_SCHEMA["required"] if k != "look_at"]}
 LOOK_MOST = 20 * 60          # seconds of picture the chat may look at in one go
-LOOK_SHEETS = 12             # sheets (40 s each) in one request
+LOOK_SHEETS = 12             # sheets (20 stills each) in one request
+STILL_SECS = 1.0             # seconds between stills (cleanview.STILL_EVERY; 2 before 1.18.201)
+
+
+def _apart(step):
+    """'one every second' / 'one every 2 seconds'."""
+    return "one every second" if step == 1 else f"one every {step:g} seconds"
 
 CHAT_HOW = (
     "You can change the list directly, and your changes happen as soon as you answer:\n"
@@ -681,7 +690,7 @@ CHAT_HOW = (
     "change how CleanView checks. Make the change on this list too, and say in \"reply\" "
     "what you'll remember. Only a plain \"keep this one\" with no reason needs no rule.\n"
     "- \"look_at\": to see the picture. You're shown the dialogue here, but CleanView can show "
-    "you stills of any stretch (one every 2 seconds), so you CAN look at the picture: never "
+    "you stills of any stretch (one every second), so you CAN look at the picture: never "
     "tell them you can't see it. When they talk about something on screen (holding hands, a "
     "hug, a kiss, a gesture, a fight, something you missed), or you need to see it to "
     "answer, give the stretch to look at, like {\"from\": \"0:00\", \"to\": \"10:00\"} for "
@@ -770,7 +779,8 @@ def _said_then(lines, a, b):
 
 def see(question, st, listing, spans, look, say=None):
     """The chat asked to see the picture: show it stills of those stretches (look(a, b) ->
-    [(sheet_path, start_seconds)], 20 stills 2 s apart) and get its answer. Returns the
+    [(sheet_path, start_seconds[, seconds between stills])], 20 stills to a sheet) and get its
+    answer. Returns the
     answer dict (SEEN_SCHEMA) and a plain list of what it looked at, or (None, "")."""
     lines = st.get("dialogue", [])
     sheets, looked = [], []
@@ -778,20 +788,22 @@ def see(question, st, listing, spans, look, say=None):
         if say:
             say(f"{name()} is looking at the picture from {_t(a)} to {_t(b)}…")
         try:
-            got = [(p, t0) for p, t0 in look(a, b) if t0 < b and t0 + 40 > a]
+            got = [(x[0], x[1], x[2] if len(x) > 2 else STILL_SECS) for x in look(a, b)]
+            got = [(p, t0, st_) for p, t0, st_ in got if t0 < b and t0 + 20 * st_ > a]
         except Exception:
             got = []
         if got:
-            sheets += [(p, t0, a, b) for p, t0 in got]
+            sheets += [(p, t0, a, b, st_) for p, t0, st_ in got]
             looked.append(f"{_t(a)} to {_t(b)}")
     if not sheets:
         return None, ""
     batches = [sheets[k:k + LOOK_SHEETS] for k in range(0, len(sheets), LOOK_SHEETS)]
     replies, merged = [], {k: [] for k in SEEN_SCHEMA["required"] if k != "reply"}
     for n, batch in enumerate(batches, 1):
-        imgs = [(f"Sheet {k + 1}: {_t(t0)} to {_t(t0 + 40)} (tile 1 is at {_t(t0)}, each "
-                 f"tile 2 seconds after the one before):", p)
-                for k, (p, t0, a, b) in enumerate(batch)]
+        step = batch[0][4]
+        imgs = [(f"Sheet {k + 1}: {_t(t0)} to {_t(t0 + 20 * st_)} (tile 1 is at {_t(t0)}, each "
+                 f"tile {st_:g} second{'s' if st_ != 1 else ''} after the one before):", p)
+                for k, (p, t0, a, b, st_) in enumerate(batch)]
         a0, b0 = batch[0][2], batch[-1][3]
         part = (f" This is part {n} of {len(batches)} of what you asked to see; if nothing "
                 "here matters, say so in a few words." if len(batches) > 1 else "")
@@ -800,11 +812,11 @@ def see(question, st, listing, spans, look, say=None):
             "mute, W = word to mute). Everything CleanView found, and what's ticked now:\n" +
             (listing or "(nothing)") + "\n\nThey said in the chat: " + question + "\n\n"
             "To answer, you asked to see the picture. The sheets above are stills of it, 20 to "
-            "a sheet, read left to right and top to bottom (5 across, 4 down), one every 2 "
-            "seconds." + part + " What's said then (numbered as in the whole dialogue):\n" +
+            "a sheet, read left to right and top to bottom (5 across, 4 down), " +
+            _apart(step) + "." + part + " What's said then (numbered as in the whole dialogue):\n" +
             (_said_then(lines, a0, b0) or "(no talking)") + "\n\n" + PIC_RULES + "\n\n" +
             SEEN_HOW + "\nCut what's shown with \"cut_times\", from the first tile it shows in "
-            "to the last (each tile is 2 seconds), not the whole stretch you looked at; "
+            f"to the last (each tile is {step:g} second{'s' if step != 1 else ''}), not the whole stretch you looked at; "
             "untick what turns out to be fine. In \"reply\", say what you saw and where.")
         res, _ = ask(prompt, SEEN_SCHEMA, images=imgs, system=PIC_SYSTEM, timeout=900)
         if str(res.get("reply", "")).strip():
@@ -890,7 +902,8 @@ def review_types(opts):
         said += (" Romance, attraction, a love letter, flirting or an obsession between two "
                  "men or two women is samesex, not flirt or other: work out from the whole "
                  "dialogue who each person is (a name, 'she', 'her'), whatever the voice tag "
-                 "says, and say in the \"why\" who it's between ('a woman's love letter to a "
+                 "says (a woman flirting with a man is never samesex, nor is anything where "
+                 "you can't tell both are the same sex), and say in the \"why\" who it's between ('a woman's love letter to a "
                  "woman', 'two men flirting'), since that is the reason it's removed.")
     return said + "\n"
 
@@ -1287,9 +1300,24 @@ def earlier_intimate(found):
             ". The same couple in a bedroom or in bed after that is part of it (see the rules).")
 
 
-def picture_review(sheets, wanted, per_request=12, progress=None, context=None, cancel=None):
-    """sheets: [(path, start_seconds)], each 20 stills 2 s apart (5 across, 4 down).
+# Where two people are close (1.18.201, 2026-12-14; the owner: "is it possible when 2 people
+# are together to do 2 stills per second in clean view until they are apart"): the look
+# through the whole picture also marks these, and CleanView looks at them again with two
+# stills a second (cleanview.close_look), so a quick kiss between two stills isn't missed.
+CLOSE_ASK = (
+    "\n\nAlso list in \"close\" every stretch where two people are close together in a way "
+    "that could lead to or hide a quick kiss or more: hugging or holding each other, faces "
+    "near each other, leaning in, lying or cuddling together, saying goodbye up close. Not "
+    "people only standing or sitting near each other talking normally, a handshake, a crowd, "
+    "or a doctor examining a patient. Give the sheet and its first and last tile, even when "
+    "nothing in it needs removing.")
+
+
+def picture_review(sheets, wanted, per_request=12, progress=None, context=None, cancel=None,
+                   step=STILL_SECS, close=None):
+    """sheets: [(path, start_seconds)], each 20 stills `step` seconds apart (5 across, 4 down).
     wanted: plain text of what to look for. context(t0, t1): what's said and heard then.
+    close: a list to add {"s","e"} to, where two people are close (asked only when given).
     Returns [{"s","e","what","who","level","why"}]."""
     schema = {"type": "object", "properties": {"found": {"type": "array", "items": {
         "type": "object", "properties": {
@@ -1301,6 +1329,13 @@ def picture_review(sheets, wanted, per_request=12, progress=None, context=None, 
             "why": {"type": "string"}},
         "required": ["sheet", "from_tile", "to_tile", "what", "who", "level", "why"]}}},
         "required": ["found"]}
+    if close is not None:
+        schema["properties"]["close"] = {"type": "array", "items": {
+            "type": "object", "properties": {
+                "sheet": {"type": "integer"}, "from_tile": {"type": "integer"},
+                "to_tile": {"type": "integer"}},
+            "required": ["sheet", "from_tile", "to_tile"]}}
+        schema["required"] = ["found", "close"]
     out = []
     batches = [sheets[a:a + per_request] for a in range(0, len(sheets), per_request)]
     for b, batch in enumerate(batches):
@@ -1309,17 +1344,32 @@ def picture_review(sheets, wanted, per_request=12, progress=None, context=None, 
         a = b * per_request
         counted(progress, b / len(batches), a * 20 + 1, (a + len(batch)) * 20, len(sheets) * 20,
                 "stills")
-        imgs = [(f"Sheet {k + 1} ({_t(t0)} to {_t(t0 + 40)}):" + _heard(context, t0, t0 + 40), p)
-                for k, (p, t0) in enumerate(batch)]
+        span = 20 * step
+        imgs = [(f"Sheet {k + 1} ({_t(t0)} to {_t(t0 + span)}):" + _heard(context, t0, t0 + span),
+                 p) for k, (p, t0) in enumerate(batch)]
         prompt = (
-            "Each sheet above is 20 stills from one episode or movie, 2 seconds apart, read left "
+            "Each sheet above is 20 stills from one episode or movie, " + _apart(step) +
+            ", read left "
             "to right and top to bottom (tiles 1-20, 5 across and 4 down). They want removed:\n" +
             wanted + "\n\n" + PIC_RULES + CONTEXT_HOW + "\n\nList every stretch that clearly "
             "shows one of "
             "these, with the sheet number and the first and last tile. If nothing does, return "
             "an empty list. Keep each \"why\" to a few plain words.")
+        if close is not None:
+            prompt += CLOSE_ASK
         prompt += earlier_intimate(out)
         res, _ = ask(prompt, schema, images=imgs, system=PIC_SYSTEM, timeout=900)
+        for f in (res.get("close") or []) if close is not None else []:
+            try:
+                k = int(f.get("sheet", 0)) - 1
+                a = max(1, min(20, int(f.get("from_tile", 1))))
+                z = max(a, min(20, int(f.get("to_tile", a))))
+            except (TypeError, ValueError):
+                continue
+            if 0 <= k < len(batch):
+                t0 = batch[k][1]
+                close.append({"s": max(0.0, t0 + (a - 1) * step - step),
+                              "e": t0 + (z - 1) * step + step})
         for f in res.get("found", []):
             k = int(f.get("sheet", 0)) - 1
             if not 0 <= k < len(batch):
@@ -1327,7 +1377,10 @@ def picture_review(sheets, wanted, per_request=12, progress=None, context=None, 
             t0 = batch[k][1]
             a = max(1, min(20, int(f.get("from_tile", 1))))
             z = max(a, min(20, int(f.get("to_tile", a))))
-            out.append({"s": max(0.0, t0 + (a - 1) * 2 - 1.5), "e": t0 + (z - 1) * 2 + 2.5,
+            # a stretch reaches most of the way to the stills either side (2 s apart: 1.5 s
+            # before the first, 2.5 after the last)
+            out.append({"s": max(0.0, t0 + (a - 1) * step - 0.75 * step),
+                        "e": t0 + (z - 1) * step + 1.25 * step,
                         "what": f.get("what"), "who": f.get("who", "n/a"),
                         "level": f.get("level", "n/a"), "why": str(f.get("why", ""))[:140]})
     return out
