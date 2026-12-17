@@ -268,6 +268,10 @@ touch", then "keeping clean view as a save program only add a play now feature f
   final review, a couple's comforting touch counts, the closer look uses 4 big stills a sheet,
   "screwed up" counts with mild words, The Resident S3E17 and S4E9 taught. Engine only; no
   change to scene or mute data, so nothing in Play's own files.
+  CleanView 1.18.203 merged (1.0.114): Rookie and Resident report lessons. A "just the word"
+  review on a sexual/crude/flirting line removes the whole line; new words in cvcore (MILD,
+  SEX_WORDS, MILD_SLANG, SCREW_DISMISS). cvlive.py's live filter uses cvcore.find_language, so
+  it picks the new words up with no change.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2635,6 +2639,30 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   from "Hold on, handsome." to before "We're gonna order some more tests" (12:29-12:40).
   `test_same_sex_by_words.DollIsAMan`, `.CoupleScenes`, `.ScrewupCounts`,
   `test_resident_s4e7.DollS3E17`.
+- Her The Rookie S3-S4 and The Resident S4-S5 reports (1.18.203, 2026-12-15; teens, Claude Opus,
+  made on 1.18.202; the owner: "sent some reports for you to train on"). 56 videos, read by nine
+  helpers and their finds checked against the dialogue; most of what they called misses were
+  lines Claude's final review dropped that she left as they were (being drunk, potty jokes,
+  case talk), so they aren't taught. From her own changes: (1) every line the review said
+  "just the word" for in a sexual, sleeping-around, flirting or crude line, 11 of 11, she
+  ticked whole herself ("Uh...four condoms.", "Drunk off his ass.", "Or, heck, that could be how
+  they met."): `cc.WHOLE_WHEN_FLAGGED` / `whole_line_anyway` make such a line "remove" when the
+  review parses it ("drunk" alone stays just the word, 1.18.137). (2) Words she ticked that no
+  list had: "Screw Tim.", "Screw five seconds.", "screw school", "screw what anyone else thinks"
+  (`cvcore.SCREW_DISMISS`, just "screw"; not "screw it in", "screw each one in", "screw holes"),
+  "Jackson's screwed" and "How screwed am I?" (just "screwed", never the name;
+  `SCREWED_NOT_BEFORE`), "screw with your head" (`MILD_SLANG`), "tear me a new one" (mild),
+  hellbent and hellscape (`MILD`), and in `SEX_WORDS` skanky, putz (still a rude word too),
+  perv(s), pervy, kinky, boob, sexy/sexier/sexiest, porn/porno/pornography, pimp(in'), genitals,
+  genitalia. Left to the review (offered unticked as before): "Uncle Tom" (a real uncle's name
+  too), "Fudge!" (food), "shoot", "lover", "Pain's a, uh, mother.", "Holy --". (3) Her clean
+  copies: the review added lines whose only "problem" was a word the copy had already blanked
+  ("— it.", "Blanked-out swear, most likely 'damn it'"); she unticked 89. `engine.blanked_only`
+  skips such a missed line (a why about a hidden/blanked word, or quoted words the line doesn't
+  have), and `cc.review` is told "—" is a word already muted. Picture scenes: the
+  "Same-sex romance" finds on man-and-woman couples (Devon and Leela, Ellroy and Nell) were
+  already ruled out by the closer look. `test_rookie_reports_1215.py`. For CleanListen,
+  CleanRead and CleanStream: the words and the screw rules.
 - Subtitles found whatever the title, fireballs aren't gunshots, Explosions box (1.18.199, 2026-12-14; the
   owner, of X-Men - The Last Stand (teens, laptop, 1.18.196): "it said some fireballs sound like
   gunshots", "why couldnt it find subtitles", "i want clean view to be able to look for

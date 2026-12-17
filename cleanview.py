@@ -4221,6 +4221,25 @@ def _set_on(kind, it, on):
         it["keep"] = not on
 
 
+# A clean copy's subtitles show its muted words as "—". The review kept adding those lines
+# again ("— it." "Blanked-out swear, most likely 'damn it'"): the owner unticked 89 of them
+# in her The Resident S4-S5 clean-copy reports (1.18.203, 2026-12-15).
+HIDDEN_WHY = re.compile(r"blank|hidden|masked|bleep|censor|dash|already|\u2014|cut[- ]?off", re.I)
+
+
+def blanked_only(text, why, word=""):
+    """Whether a missed line is only a word the clean copy already blanked out ("—")."""
+    if "\u2014" not in text:
+        return False
+    if HIDDEN_WHY.search(why or "") or "\u2014" in (word or ""):
+        return True
+    said = set(re.findall(r"[a-z']+", text.lower()))
+    quoted = (re.findall(r"'([^']+)'", why or "") +
+              [w for w in re.split(r"[|,]", word or "") if w.strip()])
+    return bool(quoted) and all(not set(re.findall(r"[a-z']+", q.lower())) <= said
+                                for q in quoted)
+
+
 def apply_review(st, result):
     """Put Claude's full review into the analysis: tick/untick what it judged
     and add what it found missing. Never changes what she set herself."""
@@ -4287,7 +4306,7 @@ def apply_review(st, result):
             it.pop("hint", None)           # "fine before" no longer holds
     have = {l.get("idx") for l in st.get("lines", [])}
     for k, why, word, *more in missed:
-        if k in have:
+        if k in have or blanked_only(lines[k]["text"], why, word):
             continue
         kind = more[0] if more and more[0] in LINE_KINDS else ""    # the filter it's for
         l = lines[k]

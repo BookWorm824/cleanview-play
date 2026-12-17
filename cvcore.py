@@ -199,6 +199,7 @@ MODERATE = [
 ]
 # ("damning" = incriminating, and "damnation", are left alone)
 MILD = [r"damn", r"verdammt", r"damn(s|ed|edest|it)", r"dammit", r"goddamn.*", r"goddam", r"godd?amm?it", r"hell", r"hellhole",
+        r"hell-?bent", r"hellscapes?",   # The Rookie S4E4, The Resident S4E11 (her ticks, 1.18.203)
         r"crap", r"crappy", r"craps", r"craphole", r"bullcrap", r"sod", r"sodding", r"bloody",
         r"crapper", r"hella",
         r"crap(pier|piest|ped|ping|pers|holes|loads?|tastic|ola)", r"day+um+n?"]   # "dayum"
@@ -212,6 +213,13 @@ SEX_WORDS = [
     r"peckers?", r"peen", r"jizz", r"cum", r"horny", r"hookers?", r"hoochies?",
     r"boink(s|ed|ing)?", r"nookie", r"milfs?", r"dilfs?", r"cockblock(s|ed|er|ing)?",
     r"skeez(e|y|ier)", r"schlongs?", r"todgers?", r"dildos?",
+    # her The Rookie S3-S4 reports (1.18.203, 2026-12-15): she ticked each of these herself
+    # ("His skanky girlfriend", "What a putz", "like some perv", "It sounds very kinky",
+    # "banana under my boob", "Food porn", "the sexy cheerleader", "Pimpin' if you gotta know",
+    # "any external genitalia"). Not "pimple", "kinks", "kink in the hose".
+    r"skanky", r"putz(es)?", r"pervs?", r"pervy", r"kinky", r"boob", r"sexy", r"sexier",
+    r"sexiest", r"porn", r"porno", r"pornos", r"porny", r"pornograph(y|ic|er|ers)",
+    r"pimp(s|ed|ing|in|in')?", r"genitals?", r"genitalia",
     # the old words for a loose woman
     r"hussy", r"hussies", r"floozy", r"floozies", r"trollops?", r"strumpets?"]
 # Crude words: muted when "Crude humor" is ticked (1.18.150): "balls" meaning nerve, the poop
@@ -328,6 +336,7 @@ INNOCENT_NEXT = {
                  # "Two little dicky birds sitting on a wall" heard as "titty birds"
                  # (Call the Midwife, 2026-11-17)
                  "titty": {"bird", "birds"},
+                 "boob": {"tube", "tubes"},                   # the television (1.18.203)
                  "peckers": {"up"}, "pecker": {"up"}, "horny": {"toad", "toads"},
                  # CleanListen 1.17.57 (ten classics, 2026-11-17): "all pricks of conscience",
                  # "if people wouldn't twit me about my looks", sewing ("darned his own socks")
@@ -544,6 +553,9 @@ MILD_SLANG = [re.compile(p) for p in (
     r"(yank|yanks|yanked|yanking|yankin|jerk|jerks|jerked|jerking|jerkin|pull|pulls|pulled|"
     r"pulling|pullin) (my|your|ya|yer|his|her|our|their|someone's|somebody's) chains?\b",
     r"up yours\b",
+    # "my ex was gonna tear me a new one" (The Rookie S4E3; she ticked it, 1.18.203)
+    r"(tear|tears|tore|tearing|tearin|rip|rips|ripped|ripping|rippin) (me|you|ya|him|her|them|"
+    r"us) a new one\b",
     # "we're screwed", not "screwed to the wall" or "screwed up"
     r"(i'm|we're|you're|he's|she's|they're|it's|we are|i am|you are|totally|completely|"
     r"royally|so|really|just|get|gets|got|getting|gotten|be|been|is|are|was|were) screwed\b(?! (in|into|on|onto|down|together|shut|tight|tightly|to|"
@@ -556,6 +568,9 @@ MILD_SLANG = [re.compile(p) for p in (
     # and the same in past reviews here: "You don't screw with us", "Someone is screwing with
     # me", "screwed over", "we didn't want to screw Max over" (not "screw the lid over")
     r"(screw|screws|screwed|screwing) with (me|us|you|him|her|them|people)\b",
+    # "doesn't screw with your head" (The Rookie S3E1; her tick, 1.18.203)
+    r"(screw|screws|screwed|screwing) with (your|his|her|my|their|our|people's|someone's) "
+    r"(head|heads|mind|minds|life|lives|plans?|family|career|case|business|job)\b",
     r"(screw|screws|screwed|screwing) over\b",
     r"(screw|screws|screwed|screwing) (?!(the|a|an|it|its|this|that|these|those|in|into|on|"
     r"onto|up|down|off|back|around)\b)[a-z']+ over\b",
@@ -774,6 +789,23 @@ def gay_happy(words, i):
     before = i >= 2 and words[i - 1] == "and" and words[i - 2] in GAY_HAPPY
     after = i + 2 < len(words) and words[i + 1] == "and" and words[i + 2] in GAY_HAPPY
     return before or after
+
+
+# "Screw Tim.", "Screw five seconds. Now.", "screw school", "screw what anyone else thinks"
+# (her The Rookie S3-S4 reports, 1.18.203: she ticked six of these herself). Not fixing
+# something: "screw it in", "screw them together", "screw each one in tight", "screw holes".
+SCREW_DISMISS = re.compile(
+    r"screw (?!(the|a|an|it|its|this|that|these|those|them|him|her|you|me|us|ya|in|into|on|"
+    r"onto|up|down|off|back|around|together|tight|tightly|loose|out|over|with|his|my|your|"
+    r"their|our|each|every|one|both|all|some|holes?|tops?|caps?|drivers?|threads?|heads?|"
+    r"guns?|jacks?|lids?|bolts?|nuts?|and|or|to|is|was|from|for|by|at|of|so|then|i|we|they|"
+    r"he|she|first|next|again|carefully|slowly|firmly|gently|hard|right|left)\b)[a-z']+\b"
+    r"(?! (in|into|on|onto|back|down|together|tight|tightly|up|off|out|shut|to|around|"
+    r"firmly|securely|loose)\b)")
+
+
+SCREWED_NOT_BEFORE = {"in", "into", "on", "onto", "down", "together", "shut", "tight", "tightly",
+                      "to", "the", "back", "off", "up", "it", "that", "this"}
 
 
 def screw_noun(words, i):
@@ -1331,6 +1363,18 @@ def find_language(words, cats, mine=()):
                 hits.append((i, i + len(ph), "mild" if "mild" in cats else "moderate"))
                 i += len(ph)
                 continue
+            if SCREW_DISMISS.match(" ".join(words[i:i + 3])):    # "Screw Tim." (just "screw")
+                hits.append((i, i + 1, "mild" if "mild" in cats else "moderate"))
+                i += 1
+                continue
+        # "Jackson's screwed", "How screwed am I?" (The Rookie S3E4, S4E3; her ticks, 1.18.203):
+        # just "screwed", never the name. Not "the lid's screwed on".
+        if (("mild" in cats or "moderate" in cats) and words[i] == "screwed" and i
+                and (words[i - 1] == "how" or words[i - 1].endswith("'s"))
+                and (i + 1 >= len(words) or words[i + 1] not in SCREWED_NOT_BEFORE)):
+            hits.append((i, i + 1, "mild" if "mild" in cats else "moderate"))
+            i += 1
+            continue
         if ("mild" in cats or "moderate" in cats) and bull_swear(words, i):   # "that's bull"
             hits.append((i, i + 1, "mild" if "mild" in cats else "moderate"))
             i += 1

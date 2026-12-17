@@ -62,9 +62,10 @@ class TheBoxes(unittest.TestCase):
 
     def test_every_word_kept(self):
         # the same 161 words as before, only sorted ("skeevy" with the rude words); 1.18.172
-        # added "pansy" and "pansy-ass" to the slurs, 1.18.183 any other "something-ass"
+        # added "pansy" and "pansy-ass" to the slurs, 1.18.183 any other "something-ass";
+        # 1.18.203 her The Rookie ticks: 2 mild (hellbent, hellscape), 17 sexual words
         self.assertEqual(sum(map(len, (cl.STRONG, cl.SLURS, cl.MODERATE, cl.SEX_WORDS,
-                                       cl.CRUDE_WORDS, cl.MILD, cl.SAMESEX_WORDS))), 163)
+                                       cl.CRUDE_WORDS, cl.MILD, cl.SAMESEX_WORDS))), 182)
         self.assertIn("skeevy", cl.RUDE)
         self.assertEqual(len(cl.SLANG_CAT), len(cl.BODY_SLANG))
 

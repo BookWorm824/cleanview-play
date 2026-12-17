@@ -1017,6 +1017,20 @@ MORE_THAN_WORD = re.compile(r"\b(refer\w*|innuendo|joke\w*|sexual\w*|sex|flirt\w
                             r"sorcer\w*|occult|demon\w*|hex\w*|potions?|enchant\w*)\b", re.I)
 WHOLE_LINE_TYPES = {"religion", "christmas", "halloween", "birthday", "valentine", "easter",
                     "stpatricks", "darkmagic", "magic", "vampires"}   # never just a word
+# A line flagged for one of these filters goes whole even when the review says only a word in
+# it is the trouble (1.18.203, 2026-12-15; her The Rookie S3-S4 reports: every such line, 11 of
+# 11, she ticked whole herself: "Uh...four condoms.", "...like an STD from a whore", "Or, heck,
+# that could be how they met.", "Drunk off his ass.", "Food porn..."). The word on its own is
+# still muted too. "drunk" alone stays just the word (her 1.18.137 rule).
+WHOLE_WHEN_FLAGGED = {"sexref", "casual", "oppsex", "samesex", "flirt", "crude"}
+JUST_THE_WORD_STILL = re.compile(r"^drunk\w*$", re.I)
+
+
+def whole_line_anyway(types, word):
+    """Whether a flagged line goes whole though the review said "just the word"."""
+    words = [w.strip() for w in re.split(r"[|,]", word or "") if w.strip()]
+    return bool(WHOLE_WHEN_FLAGGED & set(types or [])) and not (
+        words and all(JUST_THE_WORD_STILL.match(w) for w in words))
 # Where a single word was found, for the review. Heard by listening means it really is said:
 # Radio's review unticked "hell", "damn", "shit" heard there for not being in the subtitles.
 HEARD = {"audio": ", heard in the sound", "subtitles": ", in the subtitles",
@@ -1091,7 +1105,9 @@ def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
         "said counts even as a figure of speech: 'Lord knows', 'Thank God', 'God help him' "
         "are \"remove\" when God's name is on their list. So is 'screwed up', 'screw-up' or "
         "'screwup' meaning a mess or a failure ('I wasn't a screwup') with mild words on: "
-        "they mute those too (the owner, 2026-12-14). Slurs such as 'retarded' or "
+        "they mute those too (the owner, 2026-12-14). In a clean copy's subtitles '—' marks a "
+        "word CleanView already muted: it is never a problem on its own and never goes in "
+        "missed_lines (the owner unticked 89 such lines in The Resident, 2026-12-15). Slurs such as 'retarded' or "
         "'retard' are always \"remove\", even said as a plain description of someone, and "
         "any other slur that's said goes in missed_lines with the word, even if it isn't on "
         "their list. Scenes "
@@ -1130,7 +1146,8 @@ def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
                     dec = "just the word"
             if dec == "just the word" and (items[i][0] != "line" or not word or
                                           MORE_THAN_WORD.search(str(d.get("why", ""))) or
-                                          WHOLE_LINE_TYPES & set(items[i][1].get("types", []))):
+                                          WHOLE_LINE_TYPES & set(items[i][1].get("types", [])) or
+                                          whole_line_anyway(items[i][1].get("types"), word)):
                 dec = "remove"            # a joke, innuendo or religious talk: the whole line goes
             decisions[i] = (dec, str(d.get("why", ""))[:140], word)
     missed = []
