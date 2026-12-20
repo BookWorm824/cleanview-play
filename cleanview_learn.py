@@ -526,8 +526,11 @@ def apply(key, dialogue, line_flags, scenes, mutes, label_learned="learned", on=
         hit = n if n in muted else find.match(n)
         if not hit and MASKED.search(l["text"]):    # a clean copy: its swear words blanked out
             hit = next((m for m in muted if _masked_fits(l["text"], m)), None)
+        # (or a short piece of a longer line of hers: "It's not a big deal." was muted in The
+        # Rookie S5E20 for S5E1's "So you're saying it's not a big deal?", 1.18.204)
         if hit and hit in mine_muted and hit not in shared_muted and \
-                len(hit.split()) < MINE_ELSEWHERE and hit not in here:
+                min(len(hit.split()), len(n.split())) < MINE_ELSEWHERE and \
+                hit not in here and n not in here:
             continue                    # a short line of hers: only in its own video
         if hit and len(hit.split()) >= LEARNED_SHORTEST:
             added.append(dict(l, learned_from="you" if hit in mine_muted else "shared"))

@@ -55,6 +55,8 @@ AAC = ["-c:a", "aac", "-aac_coder", "twoloop"]
 # "Saving..."; CleanListen uses "fast" since), so the careful last try uses "fast" (1.18.175):
 # whichever method a sound trips, the other still saves it.
 AAC_OTHER = ["-c:a", "aac", "-aac_coder", "fast"]
+# Windows' own AAC encoder, a third way for a sound both of ffmpeg's methods hang on (1.18.204)
+AAC_WINDOWS = ["-c:a", "aac_mf"]
 
 
 # no console window, and below normal priority: making the clean copy with ffmpeg runs from
@@ -479,7 +481,10 @@ BODY_SLANG = [re.compile(p) for p in (
     _GROW + r" (some|any|real|big|bigger|your own|his own|a pair of|a set of) " + _PARTS +
     r"(?!(?: \w+){0,4} (kidneys?|gall|gallbladder|bladder)\b)",       # not kidney stones
     _GROW + r" (a pair|a set)\b(?! of)",                                 # not "a pair of shoes"
-    r"(have|has|had|got|having|gotta have)( got)? (the|enough) " + _PARTS + r" to\b",
+    # "This guy don't have the balls." too (Tracker S3E16; her tick, 1.18.204)
+    r"((have|has|had|got|having|gotta have)( got)? (the|enough) " + _PARTS + r" to\b|"
+    r"(don't|doesn't|didn't|ain't|never) (have|had|got) the (balls|cojones|cajones|stones)\b"
+    r"(?! (in|on|for|from|at|here|there|back|yet|with|we|you|they|out|ready|that)\b))",
     r"(you've|you|he's|he|she's|she|they've|they|i've) got (some|real|big) " + _PARTS + r"\b"
     r"(?! (in|on|for|from|at|to|left|that|the|a|here|there|and|of|with|out|into|inside)\b)",   # not "got some nuts in my bag"
     r"(kick|kicks|kicked|kicking|knee|kneed|kneeing|hit|hits|hitting|punch|punched|punches|"
@@ -571,6 +576,13 @@ MILD_SLANG = [re.compile(p) for p in (
     # "doesn't screw with your head" (The Rookie S3E1; her tick, 1.18.203)
     r"(screw|screws|screwed|screwing) with (your|his|her|my|their|our|people's|someone's) "
     r"(head|heads|mind|minds|life|lives|plans?|family|career|case|business|job)\b",
+    # "screw with the police" (The Rookie S5E6), "she screwed a lot of people over" (Tracker
+    # S2E3); both her own ticks, 1.18.204
+    r"(screw|screws|screwing) with the (police|cops?|feds?|law|wrong|family)\b",
+    r"(screw|screws|screwed|screwing) (a lot of|lots of|so many|some|most|other) "
+    r"(people|folks|guys|friends) over\b",
+    # "the feed goes fubar" (Tracker S4E7; her tick, 1.18.204): short for a swear
+    r"fubar\b",
     r"(screw|screws|screwed|screwing) over\b",
     r"(screw|screws|screwed|screwing) (?!(the|a|an|it|its|this|that|these|those|in|into|on|"
     r"onto|up|down|off|back|around)\b)[a-z']+ over\b",
@@ -609,7 +621,10 @@ MINCED_SLANG = [re.compile(p) for p in (
     r"(how|who|where|why|when) (in )?the (dickens|deuce|blazes)\b",
     r"the (dickens|deuce) out of\b", r"like the (dickens|deuce|blazes)\b",
     r"(oh|aw|ah) (the )?dickens\b(?! (novel|book|story|stories|museum|fan))",
-    r"(oh|aw|ah|ahh|aww) (fudge|shoot|sugar)\b",
+    r"(oh|aw|ah|ahh|aww|mm|hmm) (fudge|shoot|sugar)\b(?! (me|him|her|us|them|it|the|at|your|my|a)\b)",
+    # "scare the bejesus out of him" (The Rookie S5E20; her tick, 1.18.204), "Fork me." (S5E6)
+    # (one word, or after "the": never "his name will be Jesus")
+    r"(the )?bejee?[sz]us\b", r"the be jesus\b", r"fork (me|you)\b(?! (over|a|an|some|the|that|one))",
     r"gee (whiz|whizz|willikers|whillikers|wilikers)\b", r"jeepers creepers\b",
     r"(diddly|diddley|diddlee|doodly|jack) squat\b",          # "jack squat" = "jack shit"
     # "Blast it!", "blast you", "oh blast", "blast and damnation" (with "blasted", 2026-11-14),
@@ -806,6 +821,9 @@ SCREW_DISMISS = re.compile(
 
 SCREWED_NOT_BEFORE = {"in", "into", "on", "onto", "down", "together", "shut", "tight", "tightly",
                       "to", "the", "back", "off", "up", "it", "that", "this"}
+
+
+SCREWED_AFTER = {"how", "isn't", "aren't", "wasn't", "weren't", "ain't", "s"}
 
 
 def screw_noun(words, i):
@@ -1368,9 +1386,10 @@ def find_language(words, cats, mine=()):
                 i += 1
                 continue
         # "Jackson's screwed", "How screwed am I?" (The Rookie S3E4, S4E3; her ticks, 1.18.203):
-        # just "screwed", never the name. Not "the lid's screwed on".
+        # just "screwed", never the name. Not "the lid's screwed on". "Maybe your T.O. isn't
+        # screwed after all" (S2E8), "he was s-screwed" (Tracker S1E10; her ticks, 1.18.204)
         if (("mild" in cats or "moderate" in cats) and words[i] == "screwed" and i
-                and (words[i - 1] == "how" or words[i - 1].endswith("'s"))
+                and (words[i - 1] in SCREWED_AFTER or words[i - 1].endswith("'s"))
                 and (i + 1 >= len(words) or words[i + 1] not in SCREWED_NOT_BEFORE)):
             hits.append((i, i + 1, "mild" if "mild" in cats else "moderate"))
             i += 1

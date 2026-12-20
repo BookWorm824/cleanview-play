@@ -193,6 +193,14 @@ def subtitle_mutes(cues, opts, keep_cue=False):
     if "deity" in cats:
         found += [(k, k + 1, "deity") for k in range(len(sw))
                   if engine.bare_god(sw, sw_cue, cues, k) and not any(a <= k < b for a, b, _ in found)]
+    # cut-off swears and the like, as CleanView finds them in subtitles (1.0.115)
+    more = [(k - 2, k + 1, "deity") for k in range(len(sw))
+            if "deity" in cats and engine.cut_off_god(sw, k)]
+    more += [(k, k + 1, "minced") for k in range(len(sw))
+             if "minced" in cats and engine.lone_shoot(sw, sw_cue, cues, k)]
+    if "moderate" in cats:
+        more += engine.cut_off_swears(sw, sw_cue, cues)
+    found += [x for x in more if not any(a < x[1] and x[0] < b for a, b, _ in found)]
     mutes = []
     for i, j, cat in sorted(found):
         c = cues[sw_cue[i]]

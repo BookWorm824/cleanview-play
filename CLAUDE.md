@@ -272,6 +272,12 @@ touch", then "keeping clean view as a save program only add a play now feature f
   review on a sexual/crude/flirting line removes the whole line; new words in cvcore (MILD,
   SEX_WORDS, MILD_SLANG, SCREW_DISMISS). cvlive.py's live filter uses cvcore.find_language, so
   it picks the new words up with no change.
+  CleanView 1.18.204 merged (1.0.115): Rookie and Tracker lessons, and the stuck-save watch
+  (Play saves no copy, so that part is only kept in step; a problem note still says "CleanView
+  Play" and now carries `what`). The cut-off swears are found in the engine's own subtitle step,
+  not in cvcore, so `cvlive.subtitle_mutes` calls `cut_off_god`, `lone_shoot` and
+  `cut_off_swears` itself: a new finder added beside `bare_god` in cleanview.py has to be added
+  there too.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2663,6 +2669,56 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   "Same-sex romance" finds on man-and-woman couples (Devon and Leela, Ellroy and Nell) were
   already ruled out by the closer look. `test_rookie_reports_1215.py`. For CleanListen,
   CleanRead and CleanStream: the words and the screw rules.
+- The innuendo Claude missed in that Rookie report (1.18.204, 2026-12-19; the owner: "Teach the
+  lines"). Each of the helpers' finds was read again in its dialogue; four were real. Taught
+  for the-rookie: "I think that I have a girl crush." (samesex, S4E2) and "Can't wait to get
+  horizontal." (sexref, S4E13), matching only themselves in the 453,880 past lines here; and
+  two sound-muted stretches for one episode each (their lines are too short or too ordinary to
+  teach): S4E3 "Order food, or..." to before "See, that's what I like about you." (27:01-27:09)
+  and S4E9 "do you still feel you're terrible at intimacy?" to "if not proficient."
+  (2:17-2:28). Not innuendo after all, so not taught: "Embarrassed he got on top of me so
+  fast." (an officer knocked down), "Fast & Furious" fetish (a car fan), and The Resident
+  S5E6's "Or maybe a root?" and "how cozy is this thing?" (two sisters on settling down, and
+  one's van). Left, borderline: S4E11 "You guys didn't waste any time." (of a pregnancy).
+  `test_rookie_innuendo.py`.
+- The owner's Tracker S2-S4 and The Rookie S5 reports, 52 episodes (1.18.204, 2026-12-19).
+  "drunk" was unticked by the final review 14 times of 14 as "not on their list" with Crude
+  humor on: the prompt now says it's on the list, and `stays_drunk` in `apply_review` keeps it
+  muted unless it was misheard. Her own ticks the lists missed: "screw with the police",
+  "screwed a lot of people over", "fubar" (mild); "the bejesus", "Fork me", "Mm. Shoot."
+  (minced); "don't have the balls" (crude words, only in the negative, not "...in the truck");
+  "take a leak/whiz/dump" (crude, just the words); "handsy", "hot little number" (sexref).
+  Swears cut off at the end of a subtitle: `cut_off_swears` ("You son of a" / "Shame on
+  you!", "Holy --", "Oh, f...", "shoving this up your --"), only with a dash or dots, or when
+  the next subtitle starts a new sentence (not in all capitals); swearing group. False alarms
+  let go: "two-time felon", "the first two times", "a rotten leg over chicken". A short piece
+  of a longer line of hers is only muted in its own video, like a short line (S5E20 "It's not
+  a big deal."). Taught: eight lines for the-rookie, three for tracker, and S5E15 "Did you two
+  ever...?" as a sound-muted stretch. Checked old against new over 295,610 past lines: only
+  real ones new. Not taught: S5E11 "they used to bang together" (a gang), "Shoot." and
+  "Goodness." alone. `test_reports_dec19.py`.
+- The owner's The Rookie S2, Tracker S1 and Night at the Museum reports, 35 videos (1.18.204,
+  2026-12-19; videos cleaned a second time). Nearly all right. Fixed: "isn't screwed", "s-screwed"
+  (`SCREWED_AFTER`); a lone "Shoot." (`lone_shoot`: not an answer to a question, nor near guns);
+  "Oh, my G--" (`cut_off_god`); the review may not untick "squat" (`stays_drunk`); "suck" heard
+  for "Sacagawea" (`starts_name`, names only, offered unticked). 17 lines taught. Left alone: the
+  strong word heard where the subtitles say "Back seat clear", "Park View at 7th" and "What now?"
+  (likely misheard, but muting an ordinary word is safer than letting a real one through).
+- A save stuck at 96% on a season's last episode, twice (1.18.204, 2026-12-19; the owner, on
+  her laptop, with Smaller; then "can we make a way to save what is done so far and also tell
+  what is wrong", "maybe a report to you also"). Nothing from it reached this PC, so the cause
+  isn't proven; the likely one is ffmpeg's AAC encoder hanging on one spot (as Bones S1,
+  1.18.174), after which the next way was the processor's slow H.265, to hang there again.
+  Now a save that stops has its sound made alone another way (`make_sound`, `SOUND_WAYS`:
+  "fast", then Windows' `aac_mf`; about a minute) and the same picture encoder goes again
+  with it copied in (`build(sound=)`); in step to 0.03 s with the usual way, with cuts,
+  surround and sound that starts late. `SAVE_STUCK_SECS` 120 (was 300; 300 in the last 3%).
+  When every way fails the message says if it's the sound, the picture or the drive
+  (`can_read_through`). Episodes saved in a save that was stopped or had failures aren't
+  saved again (`save_key`/`saved_already`/`keep_saved`, `saved_so_far.json`, deleted once
+  all are done). `SAVING`/`save_note()`: what it was doing, offered to send when a stuck save
+  is stopped, fails, or was finished another way. An episode's half-made picture isn't kept.
+  `test_sound_stuck.py`.
 - Subtitles found whatever the title, fireballs aren't gunshots, Explosions box (1.18.199, 2026-12-14; the
   owner, of X-Men - The Last Stand (teens, laptop, 1.18.196): "it said some fireballs sound like
   gunshots", "why couldnt it find subtitles", "i want clean view to be able to look for

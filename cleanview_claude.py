@@ -1021,7 +1021,7 @@ WHOLE_LINE_TYPES = {"religion", "christmas", "halloween", "birthday", "valentine
 # it is the trouble (1.18.203, 2026-12-15; her The Rookie S3-S4 reports: every such line, 11 of
 # 11, she ticked whole herself: "Uh...four condoms.", "...like an STD from a whore", "Or, heck,
 # that could be how they met.", "Drunk off his ass.", "Food porn..."). The word on its own is
-# still muted too. "drunk" alone stays just the word (her 1.18.137 rule).
+# covered by it. "drunk" alone stays just the word (her 1.18.137 rule).
 WHOLE_WHEN_FLAGGED = {"sexref", "casual", "oppsex", "samesex", "flirt", "crude"}
 JUST_THE_WORD_STILL = re.compile(r"^drunk\w*$", re.I)
 
@@ -1105,7 +1105,9 @@ def review(st, wanted_text, examples=None, extra_sounds="", fresh=False):
         "said counts even as a figure of speech: 'Lord knows', 'Thank God', 'God help him' "
         "are \"remove\" when God's name is on their list. So is 'screwed up', 'screw-up' or "
         "'screwup' meaning a mess or a failure ('I wasn't a screwup') with mild words on: "
-        "they mute those too (the owner, 2026-12-14). In a clean copy's subtitles '—' marks a "
+        "they mute those too (the owner, 2026-12-14). 'drunk' (being drunk, drunk "
+        "driving, drunk and disorderly, in a song too) is on their list whenever crude humor is: "
+        "\"remove\", never \"not an issue\" for being plain talk. In a clean copy's subtitles '—' marks a "
         "word CleanView already muted: it is never a problem on its own and never goes in "
         "missed_lines (the owner unticked 89 such lines in The Resident, 2026-12-15). Slurs such as 'retarded' or "
         "'retard' are always \"remove\", even said as a plain description of someone, and "

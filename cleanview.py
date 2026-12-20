@@ -2835,7 +2835,7 @@ SEXUAL_TERMS = [
     r"rumpy[- ]pumpy", r"rumpo", r"nook(?:y|ie)", r"nooners?", r"afternoon delight",
     r"half[- ]night stands?", r"sneaky links?",
     r"slam pieces?", r"jumpoffs?", r"sexy ?times?", r"seggs", r"smex",
-    r"snu[- ]snu", r"jig[- ]a?[- ]?jig", r"jiggy[- ]jiggy", r"leg ?overs?",
+    r"snu[- ]snu", r"jig[- ]a?[- ]?jig", r"jiggy[- ]jiggy", r"leg-?overs?",
     r"horizontal (?:mambo|tango|hula|jogging|dancing|bop|refreshments?)",
     r"ugandan (?:discussions|affairs)", r"discuss(?:ing)? uganda", r"(?:hot )?beef injection",
     r"poon(?:tang)?", r"poo?nann?[iy]", r"punann?[iy]", r"punaani",
@@ -2963,6 +2963,8 @@ SEXUAL_TERMS = [
     r"dirty pillows", r"mommy milkers", r"busty", r"juggs", r"butt ?holes?",
     r"chocolate (?:starfish|rosebuds?)", r"balloon knots?", r"bussy",
     r"two in the pink", r"thirst traps?",
+    # The Rookie S5E1's groper and S5E15's leer (1.18.204)
+    r"handsy", r"hot little numbers?",
     r"topless(?![ \t]+(?:cars?|automobiles?|convertibles?|bus(?:es)?|jeeps?|carriages?|"
     r"towers?|box(?:es)?)\b)",
     # for sale
@@ -3069,7 +3071,8 @@ CASUAL_TERMS = [
     r"unfaithful(?:ness)?(?! servants?\b)", r"infidelit(?:y|ies)",
     # Castle S2E22-23 (1.18.162): "The b**** that he was two-timing me with", "...a cheap motel
     # in Jersey to have a tryst", "David doesn't sleep with every girl who walks by"
-    r"two[- ]tim(?:e|es|ed|ing|er|ers)", r"trysts?",
+    # not a "two-time felon", "the first two times I was brought back" (The Rookie S5, 1.18.204)
+    r"two[- ]tim(?:ed|ing|ers?)", r"two[- ]time (?:me|him|her|you|us|them)", r"trysts?",
     r"sleep(?:s|ing)? with every(?:one|body| girl| woman| guy| man)",
     # the past scans on this PC (1.18.166; the owner: "Yes, teach them"): "...making sure the
     # cheating boyfriend", "SO NOW ALL WE HAVE IS A CHEATING HUSBAND", "your cheating husband's
@@ -3246,7 +3249,10 @@ LINE_WORDS = {   # only phrases that are hard to mistake
                           r"husband and husband|wife and wife)\b", re.I),
     "oppsex": re.compile(r"\b(moved in together|living together|shacking up|"
                          r"sleeping together|slept together)\b", re.I),
+    # taking a leak, a whiz (Tracker S2E6, S2E10; 1.18.204), not "take a leak test"
     "crude": re.compile(r"\b(farts?|farted|farting|poop(ed|ing)?|butt crack|boogers?(?! sugar)|"
+                        r"(tak(e|es|ing|en)|took|takin'?) a (leak|whizz?|tinkle|dump)"
+                        r"(?! (test|detect|check|truck|out|of|in|from))|"
                         r"peed (my|his|her|your) pants|"
                         # the owner, in the CleanStream chat (1.18.137): "add drunk to crude
                         # humor"; just the word (WORDS_ONLY_IN), not "had drunk his tea"
@@ -3562,7 +3568,23 @@ def drunk_drink(text, m):
 
 LINE_WORDS["crude"] = Listed(LINE_WORDS["crude"], drunk_drink)
 # a kind's words muted on their own even though the kind isn't one of LIST_WORDS_ONLY
-WORDS_ONLY_IN = {"crude": re.compile(r"(?i)^drunk")}
+WORDS_ONLY_IN = {"crude": re.compile(r"(?i)^(drunk|tak|took)")}
+# The final review may not untick "drunk" with Crude humor on (1.18.204, 2026-12-19): in her
+# Tracker and The Rookie S5 reports it did 14 times of 14 ("'drunk' isn't on their list"),
+# though she asked for the word (1.18.137). Unless it was heard wrong.
+DRUNK_STAYS = "they mute this word with crude humor"
+# "They're not gonna do squat" was muted in one episode and unticked in another ("'squat' isn't
+# a swear"; The Rookie S2E6 and S2E11, 1.18.204): it's on the word list, so it stays too.
+SQUAT_STAYS = "they mute this stand-in for a swear"
+
+
+def stays_drunk(st, kind, it, why):
+    raw = (it.get("raw") or "").lower()
+    return (kind == "word" and (raw == "squat" and it.get("cat") == "minced"
+                                or raw.startswith("drunk")
+                                and bool((st.get("opts") or {}).get("crude")))
+            and not re.search(r"mis-?heard|really says|subtitles (say|have)", why or "", re.I))
+
 
 
 def words_only(listed_kinds):
@@ -3901,7 +3923,8 @@ OPT_TEXT = {"graphic": "graphic violence (blood and wounds shown, bloody bodies)
                       "(stripping, pole or lap dancing, grinding)",
             "crude": "crude humor, including slang such as 'grow some stones', 'grow a pair', "
                      "'has the balls to' (the whole phrase, not ordinary stones or balls) and "
-                     "'kicked him in the plums'",
+                     "'kicked him in the plums', and the word 'drunk' however it's said "
+                     "(only that word is muted)",
             "forensic": "coroner, medical examiner and doctor talk: graphic findings about a "
                         "body or a victim (wounds, organs, cause of death, an autopsy, rape or "
                         "sexual assault)",
@@ -4297,6 +4320,11 @@ def apply_review(st, result):
             it["claude"] = {"decision": "remove",                            # stays muted
                             "why": HARD_RULE_WHY if cl.always_removed(it.get("raw", ""))
                             else NEVER_FINE_WHY}
+            _set_on(kind, it, True)
+        elif dec == "not an issue" and stays_drunk(st, kind, it, why):
+            it["claude"] = {"decision": "remove",
+                            "why": DRUNK_STAYS if "drunk" in (it.get("raw") or "").lower()
+                            else SQUAT_STAYS}
             _set_on(kind, it, True)
         elif dec == "not an issue":
             n_drop += 1
@@ -6701,6 +6729,72 @@ def bare_god(sw, sw_cue, cues, k):
     return False
 
 
+# A swear cut off (or bleeped) before its last word: "You son of a" / "Shame on you!", "Officer:
+# Holy" (The Rookie S5E18), "Oh, f..." (Tracker S3E20). The owner ticked each herself (1.18.204).
+# Only at the end of a subtitle: with a dash or dots, or with the next one starting a new
+# sentence ("You son of a" / "preacher man" goes on; so may capitals, which can't tell).
+CUT_OFF = re.compile(r"(?:-+|\u2010+|\u2013|\u2014|\.{2,}|\u2026)[\"'\u201d\u2019]?\s*$")
+SHOVED = re.compile(r"(shov(e|es|ed|ing)|stick|sticking|stuck|cram|cramming)$")
+HOLY_ALONE = 1.0       # "Holy" with no dash: this long before the next subtitle
+# God's name cut off after "oh, my": "Oh, my G‐‐ All official!" (The Rookie S2E3, 1.18.204)
+CUT_OFF_GOD = re.compile(r"(?i)^go?(?:-+|\u2010+|\u2013|\u2014|\.{2,}|\u2026)")
+
+
+def cut_off_god(sw, k):
+    """Whether sw[k] is a cut-off "God" ("Oh, my G--"): the words k-2 to k are the oath."""
+    return (k >= 2 and bool(CUT_OFF_GOD.match(sw[k]))
+            and cl.norm(sw[k - 1]) == "my" and cl.norm(sw[k - 2]) == "oh")
+
+
+SHOOT_SAID = re.compile(r"(?i)\b(shoot\w*|shot|guns?|fire|aim|trigger|kill\w*|ball|camera|photo|film)\b")
+
+
+def lone_shoot(sw, sw_cue, cues, k):
+    """"Shoot. You know what? I got to go." (The Rookie S2E8; her tick, 1.18.204): a minced
+    oath. Not the answer to a question ("Can I ask you something?" / "Shoot."), nor with
+    guns, a ball or a camera in the lines around it."""
+    if not re.fullmatch(r"(?i)shoot[.,]", sw[k].strip("\"'\u201c\u201d\u2018\u2019")) or \
+            not _new_sentence(sw, sw_cue, k):
+        return False
+    ci = sw_cue[k]
+    if cl.norm(sw[k - 1]) in ("to", "don't", "ahead", "go") if k else False:
+        return False
+    before = " ".join(sw[max(0, k - 12):k])
+    if before.rstrip("\"'\u201d\u2019").endswith("?"):
+        return False
+    around = " ".join(c["text"] for c in cues[max(0, ci - 3):ci + 3])
+    return len(SHOOT_SAID.findall(around)) == 1
+
+
+def cut_off_swears(sw, sw_cue, cues):
+    """[(i, j, "moderate")]: what's left of swears cut off at the end of a subtitle."""
+    out = []
+    for k, w in enumerate(sw):
+        ci = sw_cue[k]
+        if k + 1 < len(sw) and sw_cue[k + 1] == ci:
+            continue                                    # not the subtitle's last word
+        text = cues[ci]["text"]
+        dash = bool(CUT_OFF.search(text))
+        nxt = re.sub(r"^\W+", "", cues[ci + 1]["text"]) if ci + 1 < len(cues) else ""
+        new = bool(re.search(r"[a-z]", text)) and not nxt[:1].islower()
+        n = [cl.norm(x) for x in sw[max(0, k - 3):k + 1]]
+        if n[-3:] == ["son", "of", "a"] and (dash or new):
+            out.append((k - 2, k + 1, "moderate"))
+        elif n[-1] == "holy" and n[-2:-1] != ["holy"]:
+            gap = cues[ci + 1]["s"] - cues[ci]["s"] if ci + 1 < len(cues) else 9.0
+            alone = k == 0 or sw_cue[k - 1] != ci
+            if dash or (alone and new and gap > HOLY_ALONE):
+                out.append((k, k + 1, "moderate"))
+        elif n[-1] in ("f", "fu") and dash:
+            out.append((k, k + 1, "moderate"))
+        elif n[-2:] in (["up", "your"], ["up", "his"], ["up", "her"]) and dash:
+            before = [cl.norm(x) for x in sw[max(0, k - 5):k - 1]]
+            at = [x for x, t in enumerate(before) if SHOVED.match(t)]
+            if at:                          # "in shoving this up your --" (S5E15)
+                out.append((k - 1 - len(before) + at[-1], k + 1, "moderate"))
+    return out
+
+
 HEARD_PAUSE = 0.8      # a pause this long in what was heard starts a new "line"
 
 
@@ -6828,9 +6922,20 @@ def near_sound_alike(m, mapping, there, lined, sw, sn, asr_n, name_words):
             continue
         # sounding alike, more strictly than when lined up: in the past reviews here "Nic"
         # or a short word starting the same was often near a word really said
-        if difflib.SequenceMatcher(None, heard, sn[j]).ratio() >= NEAR_ALIKE:
+        if difflib.SequenceMatcher(None, heard, sn[j]).ratio() >= NEAR_ALIKE or \
+                (sn[j] in name_words and starts_name(heard, sn[j])):
             m["sub"], m["keep"] = sw[j], True
             return
+
+
+def starts_name(heard, name):
+    """Whether a heard word sounds like the first part of a longer name: "suck" for
+    "Sacagawea" (Night at the Museum, 1.18.204)."""
+    def bare(w):
+        w = re.sub(r"ck|[cqk]", "k", re.sub(r"[^a-z]", "", w.lower()))
+        return re.sub(r"(.)\1+", r"\1", w[:1] + re.sub(r"[aeiouyw]", "", w[1:]))
+    a, b = bare(heard), bare(name)
+    return len(a) >= 2 and len(name) >= len(heard) + 3 and b.startswith(a)
 
 
 # A word found only in the subtitles is placed where the heard words were lined up with them;
@@ -7355,6 +7460,17 @@ def analyze(path, workdir, groups=("swearing", "mild", "deity"), opts=None, prog
         if "deity" in cats:
             found += [(k, k + 1, "deity") for k in range(len(sw))
                       if bare_god(sw, sw_cue, cues, k) and not any(a <= k < b for a, b, _ in found)]
+            found.sort()
+        if cvlang.LANG == "en":
+            more = [(k - 2, k + 1, "deity") for k in range(len(sw))
+                    if "deity" in cats and cut_off_god(sw, k)]
+            more += [(k, k + 1, "minced") for k in range(len(sw))
+                     if "minced" in cats and lone_shoot(sw, sw_cue, cues, k)]
+            found += [x for x in more if not any(a < x[1] and x[0] < b for a, b, _ in found)]
+            found.sort()
+        if "moderate" in cats and cvlang.LANG == "en":
+            found += [x for x in cut_off_swears(sw, sw_cue, cues)
+                      if not any(a < x[1] and x[0] < b for a, b, _ in found)]
             found.sort()
         for i, j, cat in found:
             t = cl.est_time(i, mapping, asr) if asr else None
@@ -8002,9 +8118,143 @@ def _removed_expr(cuts, off):
 # the next way (another encoder, then the careful way) is tried, and if every way gets stuck
 # the error says where, so the window can offer to send it in. Meanwhile the progress line
 # says how long it hasn't moved (each SAVE_STILL_SAY), instead of an unchanging "1 min left".
-SAVE_STUCK_SECS = 300
-SAVE_STILL_SAY = 60
+# 1.18.204 (the owner, 2026-12-19, her laptop: "i did a whole season saving them with the
+# smaller save, and 2 different times on the last episode it stopped at 96% and wouldn't
+# continue"): what hangs is nearly always ffmpeg's AAC encoder on one spot of the sound
+# (cvcore.AAC), and the next way used to be another *picture* encoder, the processor's slow
+# one, which got to the same spot and hung again. Now the sound is made on its own another way
+# (SOUND_WAYS, a minute or so) and the same fast picture encoder goes again with it. Given up
+# on after 2 minutes, not 5; the end of a file keeps 5 (moving the index of a big file to the
+# front on a slow drive says nothing meanwhile).
+SAVE_STUCK_SECS = 120
+SAVE_END_PATIENCE = 2.5        # times that, in the last 3% of the file
+SAVE_STILL_SAY = 30
 STUCK_SAID = "CleanView: saving stopped moving"
+SOUND_WAYS = [("another way", cl.AAC_OTHER)] + (
+    [("Windows' way", cl.AAC_WINDOWS)] if os.name == "nt" else [])
+SOUND_SAID = "Saving the sound another way"
+
+# What the save going on now is doing, for a note if she stops it while it's stuck: the
+# video, the way, how far it is, how long it hasn't moved, and the trouble it has had.
+SAVING = {}
+
+
+def save_note():
+    """The save going on now (or the last one) in words, when it had trouble; else ""."""
+    s = dict(SAVING)
+    still = time.monotonic() - s["moved"] if s.get("moved") and not s.get("over") else 0.0
+    if not s.get("trouble") and still < SAVE_STILL_SAY:
+        return ""
+    return "\n".join(_saving_lines(s, still))
+
+
+def _saving_lines(s, still=0.0):
+    out = [f"Video: {s.get('video', '')}", f"Length of the clean copy: {_clock(s.get('expected', 0))}",
+           f"File size choice: {s.get('size', '')}; picture: {s.get('picture', '')}"]
+    if still >= SAVE_STILL_SAY:
+        out.append(f"Not moving for {int(still)} s at {_clock(s.get('sec', 0))} ({s.get('way', '')})")
+    out += [f"- {t}" for t in s.get("trouble", [])]
+    return out + s.get("pc", [])
+
+
+def _save_pc(src, out):
+    """About this PC's save tools and drives, for the note. Never raises."""
+    lines = []
+    try:
+        r = cl.run([cl._tool("ffmpeg"), "-version"], capture_output=True, text=True)
+        lines.append((r.stdout or "").splitlines()[0][:90])
+    except Exception:
+        pass
+    for what, p in (("Video's", src), ("Clean copy's", out)):
+        free = free_space(p)
+        kind = ""
+        if os.name == "nt":
+            try:
+                import ctypes
+                kind = {2: "removable", 3: "fixed", 4: "network", 5: "disc"}.get(
+                    ctypes.windll.kernel32.GetDriveTypeW(str(Path(p).resolve().anchor)), "")
+            except Exception:
+                pass
+        lines.append(f"{what} drive: {kind or 'drive'}, "
+                     f"{free / 1e9:.0f} GB free" if free is not None else f"{what} drive: {kind}")
+    return lines
+
+
+def can_read_through(src, secs=20.0):
+    """Whether the whole video can be read (nothing decoded). False when reading stops
+    answering for `secs`: the drive, or a file still online, not the saving."""
+    proc = cl.popen([cl._tool("ffmpeg"), "-v", "quiet", "-nostats", "-progress", "pipe:1", "-i",
+                     str(src), "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-f", "null", "-"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    seen, gave_up = [time.monotonic(), -1.0], []
+
+    def watch():
+        while proc.poll() is None:
+            time.sleep(min(0.5, secs / 4))
+            if time.monotonic() - seen[0] > secs:
+                gave_up.append(True)
+                proc.kill()
+                return
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        for line in proc.stdout:
+            key, _, val = line.strip().partition("=")
+            if key == "out_time_us" and val.lstrip("-").isdigit() and int(val) > seen[1]:
+                seen[:] = [time.monotonic(), int(val)]
+        proc.wait()
+    finally:
+        proc.stdout.close()
+    return not gave_up
+
+
+# Episodes of a season already saved (1.18.204; the owner: "can we make a way to save what is
+# done so far"): when a save of several is stopped, or some fail, saving again with the same
+# choices goes on with the ones left. Kept until they're all saved.
+def save_choices(job):
+    """What's cut, muted, turned down and blurred in one video, as times only, in order: the
+    same for a review opened again."""
+    def times(items, *more):
+        return sorted([round(float(x["s"]), 2), round(float(x["e"]), 2)]
+                      + [str(x.get(k) or "") for k in more] for x in items or [])
+    return [times(job.get("cuts"), "mute_only"), times(job.get("lines")),
+            times(job.get("words"), "raw"), times(job.get("quiet"), "level"),
+            times(job.get("blurs"), "word")]
+
+
+def save_key(video, outdir, *choices):
+    """What a clean copy is made from: the video as it is, where it goes and every choice."""
+    try:
+        st = os.stat(video)
+        file = [st.st_size, int(st.st_mtime)]
+    except OSError:
+        file = []
+    return hashlib.sha1(json.dumps([str(video), file, str(outdir), *choices], sort_keys=True,
+                                   default=str).encode("utf8")).hexdigest()
+
+
+def saved_already(path, key):
+    """The result of an earlier save with this key, if its clean copy is still as it was."""
+    try:
+        was = json.loads(Path(path).read_text("utf8"))[key]
+        st = os.stat(was["result"]["out"])
+        return was["result"] if [st.st_size, int(st.st_mtime)] == was["file"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def keep_saved(path, key, result):
+    """Remember that this clean copy is done. Never raises."""
+    try:
+        try:
+            all_ = json.loads(Path(path).read_text("utf8"))
+        except (OSError, ValueError):
+            all_ = {}
+        st = os.stat(result["out"])
+        all_[key] = {"file": [st.st_size, int(st.st_mtime)], "result": dict(result, trouble="")}
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(dict(list(all_.items())[-400:])), encoding="utf8")
+    except (OSError, TypeError, KeyError):
+        pass
 
 
 def _clock(t):
@@ -8519,8 +8769,12 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
                 for n, a in encs]
     expected = max(1.0, dur - sum(e - s for s, e in cut_rs))
     tmp = dst.with_name(dst.stem + ".partial" + dst.suffix)
+    trouble = []                      # what got stuck, told in the report and the note
+    SAVING.clear()
+    SAVING.update(video=src.name, expected=expected, size=size_mode(size), picture=pic,
+                  trouble=trouble, pc=_save_pc(src, out), sec=0.0, way="")
 
-    def build(vname, vargs, new_style, careful=False):
+    def build(vname, vargs, new_style, careful=False, sound=None):
         """careful: the last try, after every way failed (the tester, Snow White 2026-11-07, four
         times at about the same spot): read past damaged bits of the video, give the
         streams more room to wait for each other, and leave the subtitles out."""
@@ -8535,9 +8789,13 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
             cmd += ["-i", str(srt)]
         ch = a["channels"]
         surround = ch > 2
-        cmd += ["-map", f"0:{info['video']['index']}", "-map", f"0:{a['index']}"]
-        if surround:            # stereo first (plays anywhere), then the surround
-            cmd += ["-map", f"0:{a['index']}"]
+        cmd += ["-map", f"0:{info['video']['index']}"]
+        if sound:               # made on its own already (make_sound): copied as it is
+            k = cmd.count("-i")
+            cmd[-2:-2] = ["-i", str(sound)]
+            cmd += [x for n in range(2 if surround else 1) for x in ("-map", f"{k}:a:{n}")]
+        else:                   # stereo first (plays anywhere), then the surround
+            cmd += ["-map", f"0:{a['index']}"] * (2 if surround else 1)
         cmd += ["-disposition:v:0", "default", "-disposition:a:0", "default"]
         if surround:            # named for the player's sound menu (MP4 keeps "handler_name")
             name = f"Surround {SURROUND_NAME.get(ch, f'{ch} channels')}"
@@ -8550,7 +8808,9 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
             cmd += ["-map", "1:0", "-c:s", "mov_text" if mp4 else "srt",
                     "-metadata:s:s:0", "language=eng",
                     "-disposition:s:0", "0"]      # there if wanted, but off unless turned on
-        if surround:
+        if sound:
+            cmd += ["-c:a", "copy"]
+        elif surround:
             cmd += [fopt("a"), str(work / "afilter.txt"), *aac,
                     "-b:a:0", STEREO_RATE, "-ac:a:0", "2",
                     "-b:a:1", abr, "-ac:a:1", str(ch if ch in (3, 4, 5, 6, 8) else 6)]
@@ -8570,7 +8830,41 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
             cmd += ["-movflags", "+faststart"]
         return cmd + [str(tmp)]
 
-    def attempt(cmd, label):
+    def build_sound(aac, new_style, made):
+        """Only the sound, with its mutes and cuts, on its own."""
+        f = work / "afilter_alone.txt"
+        # from the very start, with silence where it has none: it's read back on its own clock
+        f.write_text(",".join(["aresample=async=1:first_pts=0"] + afilt[1:]))
+        ch = a["channels"]
+        one = [("-/filter:a" if new_style else "-filter_script:a"), str(f), *aac]
+        cmd = [cl._tool("ffmpeg"), "-y", "-v", "error", "-nostats", "-progress", "pipe:1",
+               "-i", str(src), "-vn", "-sn", "-dn", "-map", f"0:{a['index']}"]
+        if ch > 2:
+            cmd += ["-map", f"0:{a['index']}", *one, "-b:a:0", STEREO_RATE, "-ac:a:0", "2",
+                    "-b:a:1", abr, "-ac:a:1", str(ch if ch in (3, 4, 5, 6, 8) else 6)]
+        else:
+            cmd += [*one, "-b:a", abr, "-ac", str(ch if ch in (1, 2) else 2)]
+        return cmd + ["-map_metadata", "-1", "-map_chapters", "-1", str(made)]
+
+    def make_sound():
+        """The sound made the other ways (SOUND_WAYS), one after another. None if each fails."""
+        made = work / "sound.partial.m4a"
+        for name, aac in SOUND_WAYS:
+            for new_style in (True, False):
+                ok, err = attempt(build_sound(aac, new_style, made), SOUND_SAID, made,
+                                  work / "sound.m4a")
+                if ok or ("Unrecognized option" not in err and "Option not found" not in err):
+                    break
+            if ok:
+                trouble.append(f"The sound was saved {name} instead ({' '.join(aac[1:])}).")
+                return work / "sound.m4a"
+            trouble.append(f"The sound on its own, {name} ({' '.join(aac[1:])}): "
+                           + err.strip()[:300])
+        return None
+
+    def attempt(cmd, label, tmp=tmp, dst=dst):
+        SAVING.update(way=f"{label}; {cmd[cmd.index('-c:v') + 1] if '-c:v' in cmd else 'sound only'}",
+                      sec=0.0, moved=time.monotonic())
         say(0.0, label + "…")
         errf = work / "render_err.txt"
         with open(errf, "w", encoding="utf8") as err:
@@ -8591,9 +8885,13 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
                         seen["cancelled"] = True
                     elif PAUSE.on:            # paused: not stuck, and not counted
                         seen["moved"], said = time.monotonic(), 0
+                        SAVING["moved"] = seen["moved"]
                         continue
                     still = time.monotonic() - seen["moved"]
-                    if not seen["done"] and still > SAVE_STUCK_SECS:
+                    SAVING.update(moved=time.monotonic() if seen["done"] else seen["moved"],
+                                  sec=max(0.0, seen["sec"]))
+                    limit = SAVE_STUCK_SECS * (SAVE_END_PATIENCE if seen["f"] >= 0.97 else 1)
+                    if not seen["done"] and still > limit:
                         seen["stuck"] = True
                     if seen["cancelled"] or seen["stuck"]:
                         try:
@@ -8603,8 +8901,9 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
                         return
                     if not seen["done"] and still >= SAVE_STILL_SAY * (said + 1):
                         said = int(still // SAVE_STILL_SAY)
-                        say(seen["f"], f"{label} · no progress for {int(still // 60) or 1} min; "
-                                       f"after {SAVE_STUCK_SECS // 60} it tries another way")
+                        say(seen["f"], f"Stuck at {_clock(max(0.0, seen['sec']))}. If it doesn't "
+                                       f"move in {max(1, round(limit - still))} seconds, "
+                                       "it tries another way by itself")
             threading.Thread(target=watch, daemon=True).start()
             try:
                 for line in proc.stdout:
@@ -8651,8 +8950,8 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
             _remove(tmp)
             told = errf.read_text("utf8", "replace").strip()
             return False, (f"{STUCK_SAID} at {_clock(max(0.0, seen['sec']))} of "
-                           f"{_clock(expected)} for {SAVE_STUCK_SECS // 60} minutes, so it was "
-                           f"stopped." + (f"\nffmpeg said: {_short_error(told)[-1500:]}"
+                           f"{_clock(expected)} for {max(1, round(SAVE_STUCK_SECS / 60))} minutes, so it "
+                           f"was stopped." + (f"\nffmpeg said: {_short_error(told)[-1500:]}"
                                           if told else ""))
         if proc.returncode == 0:
             try:
@@ -8667,28 +8966,43 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
             pass
         return False, _short_error(errf.read_text("utf8", "replace"))
 
-    def tries(vname, vargs, label, careful=False):
+    def tries(vname, vargs, label, careful=False, sound=None):
         for new_style in (True, False):
-            ok, err = attempt(build(vname, vargs, new_style, careful), label)
+            ok, err = attempt(build(vname, vargs, new_style, careful, sound), label)
             if ok or ("Unrecognized option" not in err and "Option not found" not in err):
                 return ok, err
         return ok, err
 
     done, last_err, errors, careful = False, "", [], False
+    sound, sound_tried = None, False
+
+    def not_done(name):
+        errors.append(f"{name}: {last_err.strip()[-700:]}")
+        trouble.append(f"{name}: {last_err.strip()[:300]}")
+        log(f"{name} didn't work, trying the next way: {last_err[-200:]}")
     for vname, vargs in encs:
         label = "Saving the clean copy" + (" (using your graphics card)"
                                           if vname.endswith(("nvenc", "qsv", "amf")) else "")
-        done, last_err = tries(vname, vargs, label)
+        done, last_err = tries(vname, vargs, label, sound=sound)
         if done:
             break
-        errors.append(f"{vname}: {last_err.strip()[-700:]}")
-        log(f"{vname} didn't work, trying the next way: {last_err[-200:]}")
+        not_done(vname)
+        if last_err.startswith(STUCK_SAID) and not sound_tried:
+            sound_tried = True            # most likely the sound: make it another way, and
+            sound = make_sound()          # the same picture encoder goes again with it
+            if sound:
+                done, last_err = tries(vname, vargs, label, sound=sound)
+                if done:
+                    break
+                not_done(f"{vname} with the sound ready")
     if not done and save_trouble(last_err) is None:
         careful = True
         done, last_err = tries(*encs[-1], "Saving the clean copy (trying a more careful way)",
-                               careful=True)
+                               careful=True, sound=sound)
         if not done:
-            errors.append(f"careful {encs[-1][0]}: {last_err.strip()[-700:]}")
+            not_done(f"careful {encs[-1][0]}")
+    SAVING["over"] = True
+    _remove(work / "sound.m4a")
     if not done:
         why = save_trouble(last_err)
         if why == "full":
@@ -8698,6 +9012,15 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
             why = (f"Saving the clean copy of {src.name} stopped moving"
                    + (f" at {at.group(1)} of {at.group(2)}" if at else "")
                    + ", every way it was tried")
+            if not can_read_through(src):
+                trouble.append("Reading the video through stopped too.")
+                why += (". The drive the video is on stopped answering. Unplug it and plug it "
+                        "back in (or copy the video to this PC), then save again")
+            elif sound:
+                why += (". The sound is fine, so it's the picture there. Restart the PC and "
+                        "save again")
+            elif sound_tried:
+                why += ". It's the sound at that spot that can't be saved"
         raise RuntimeError((why or f"Couldn't save the clean copy of {src.name}") + ":\n"
                            + "\n\n".join(errors)[-2500:])
 
@@ -8725,7 +9048,7 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     if copy_only:                     # nothing cleaned, so no report (1.18.189)
         say(1.0, "Saved.")
         return {"mutes": 0, "cuts": 0, "cut_minutes": 0.0, "out": str(dst), "folder": str(out),
-                "copy": True, "note": sharp_note}
+                "copy": True, "note": sharp_note, "trouble": save_note()}
     rep = [f"CleanView report — {src.name}", "=" * 40,
            f"{len(st['mutes'])} words/phrases muted, {len(lines)} lines muted, {len(cut_rs)} "
            f"scenes cut ({removed / 60:.1f} minutes removed)."
@@ -8739,6 +9062,9 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     if careful:
         rep.append("It was saved the careful way, after the usual way didn't work, so the "
                    "clean copy has no subtitle track.")
+    if sound and not careful:
+        rep.append("Saving got stuck on its sound, so the sound was saved another way. Nothing "
+                   "is missing.")
     if sharp_note:
         rep.append(sharp_note)
     if small:
@@ -8799,7 +9125,7 @@ def render(workdir, outdir, cuts=None, progress=None, log=print, cancel=None, en
     say(1.0, "Saved.")
     log(f"Saved {dst}")
     return {"mutes": len(st["mutes"]) + len(lines), "cuts": len(cut_rs), "cut_minutes": removed / 60,
-            "out": str(dst), "folder": str(out)}
+            "out": str(dst), "folder": str(out), "trouble": save_note()}
 
 
 # ---------------------------------------------------------------------------

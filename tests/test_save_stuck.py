@@ -147,7 +147,7 @@ class StuckSave(unittest.TestCase):
         said = []
         with self.assertRaises(RuntimeError):
             self.render(fake_popen("stuck"), stuck=1.5, said=said)
-        self.assertTrue(any("no progress for" in m and "tries another way" in m for m in said),
+        self.assertTrue(any("Stuck at 0:02" in m and "tries another way" in m for m in said),
                         said)
 
     def test_a_normal_save_still_works(self):

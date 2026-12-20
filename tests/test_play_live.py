@@ -77,6 +77,20 @@ class Words(unittest.TestCase):
             c = next(c for c in cues if c["s"] <= m["s"] < c["e"])
             self.assertLessEqual(m["e"], c["e"])
 
+    def test_cut_off_ones_from_the_subtitles(self):
+        """Swears cut off before their last word, as CleanView finds them (1.0.115)."""
+        cues = [{"s": 10.0, "e": 12.0, "text": "You son of a--"},
+                {"s": 12.5, "e": 14.0, "text": "Shame on you!"},
+                {"s": 20.0, "e": 22.0, "text": "Oh, my G-- All official!"},
+                {"s": 30.0, "e": 32.0, "text": "Shoot. You know what? I got to go."},
+                {"s": 40.0, "e": 42.0, "text": "He's the son of a"},
+                {"s": 42.0, "e": 44.0, "text": "preacher man."}]
+        opts = dict(OPTS, minced=True)
+        raw = [m["raw"] for m in cvlive.subtitle_mutes(cues, opts)]
+        self.assertEqual(raw, ["son of a", "oh my g", "shoot"])
+        raw = [m["raw"] for m in cvlive.subtitle_mutes(cues, {"crude": True})]
+        self.assertEqual(raw, [])
+
     def test_what_isnt_ticked_isnt_muted(self):
         cues = [{"s": 1.0, "e": 2.0, "text": "Who farted? What the hell."}]
         raw = [m["raw"] for m in cvlive.subtitle_mutes(cues, {"swearing": True})]

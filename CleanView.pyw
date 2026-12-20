@@ -646,6 +646,9 @@ def save_details(text):
         pass
 
 
+SAVED_SO_FAR = APP_DATA / "saved_so_far.json"   # episodes done in a save not yet finished
+
+
 def short(name, n=60):
     return name if len(name) <= n else name[:n - 1] + "…"
 
@@ -3783,8 +3786,14 @@ class App(tk.Tk):
         actually cancel and go back to home screen"). The work stops by itself at its next
         check, and anything it still sends is dropped (see _start_work)."""
         engine.PAUSE.resume()            # frozen helpers couldn't stop
+        note = engine.save_note() if getattr(self, "_saving_now", False) else ""
+        saved = sum(1 for s in getattr(self, "_job_seen", {}).values() if s and s[0] == "done")
+        n = getattr(self, "_work_n", 1)
+        self._saving_now = False
         self.run = getattr(self, "run", 0) + 1
         self.show_setup()
+        if note:
+            self._tell_save_stopped(note, saved, n)
 
     def _start_work(self, target):
         """Watching and listening, or saving, as work with its own number. A newer number
@@ -4032,6 +4041,17 @@ class App(tk.Tk):
                 put(("which", (f"Video {k + 1} of {len(todo)}:  " if len(todo) > 1 else "")
                             + short(Path(j["video"]).stem, 80)))
                 put(("job", k, "now"))
+                # saved already in a save of these that was stopped (1.18.204)
+                sig = engine.save_key(j["video"], self.outdir, picture, size, bool(j.get("copy")),
+                                      engine.save_choices(j))
+                was = engine.saved_already(SAVED_SO_FAR, sig)
+                if was:
+                    results.append(was)
+                    put(("progress", (k + 1) / len(todo), "This one is saved already", ""))
+                    put(("job", k, "done"))
+                    if stopped():
+                        raise KeyboardInterrupt
+                    continue
                 try:
                     results.append(engine.render(
                         j["work"], self.outdir, j["cuts"], encoders=encs, lines=j.get("lines", []),
@@ -4039,15 +4059,20 @@ class App(tk.Tk):
                         picture=picture, size=size, copy_only=bool(j.get("copy")),
                         progress=lambda f, m, k=k: put(("progress", (k + f) / len(todo), m, "")),
                         log=lambda m: None, cancel=stopped))
+                    engine.keep_saved(SAVED_SO_FAR, sig, results[-1])
                     put(("job", k, "done"))
                 except Exception as ex:     # carry on with the other episodes
                     details = f"{j['video']}\n\n{traceback.format_exc()}"
+                    if engine.save_note():       # what it tried, and about this PC
+                        details += "\n" + engine.save_note()
                     save_details(details)
                     if not her_fix(ex):     # (what she can put right isn't sent in)
                         self._save_failures.append(details)
                     why = self._no_room_said() if no_room(ex) else plain_error(ex)
                     failed.append(f"{Path(j['video']).name}: {why}")
                     put(("job", k, "failed", failed[-1], details))
+            if not failed:
+                engine._remove(SAVED_SO_FAR)     # all done: saving again makes them again
             put(("rendered", results, failed))
         except KeyboardInterrupt:
             put(("cancelled",))
@@ -4274,8 +4299,10 @@ class App(tk.Tk):
     def _rendered(self, results, failed):
         """After saving: the done page for what was saved, and a plain word about
         anything that couldn't be. If nothing was saved, back to the review."""
+        self._saving_now = False
         if not failed:
             self.show_done(results)
+            self._tell_save_trouble([r["trouble"] for r in results if r.get("trouble")])
             return
         listing = "\n\n".join(failed)
         if self.jobs and self.jobs[0].get("copy"):       # a copy without cleaning
@@ -4353,7 +4380,26 @@ class App(tk.Tk):
                           f"Check the internet connection.\n\n")))
         threading.Thread(target=go, daemon=True).start()
 
-    def _tell_save_failed(self, text):
+    def _tell_save_trouble(self, notes):
+        """A save that got stuck but was finished another way: say so, and offer the note
+        (1.18.204; the owner: "maybe a report to you also")."""
+        if notes:
+            self._save_failures = notes
+            self._tell_save_failed(
+                ("One of them" if len(notes) == 1 else f"{len(notes)} of them") +
+                " got stuck while saving, so it was saved another way. The clean copy is "
+                "finished and nothing is missing.", "saving got stuck, then finished")
+
+    def _tell_save_stopped(self, note, saved, n):
+        """She stopped a save that was stuck: what's kept, and the note."""
+        kept = (f"\n\n{saved} of {n} are already saved and will be kept. Use “Pick up where I "
+                "left off” on the start page and save again: only the rest will be done."
+                if saved else "")
+        self._save_failures = [note]
+        self._tell_save_failed("The save you stopped was stuck." + kept,
+                               "stopped a save that was stuck")
+
+    def _tell_save_failed(self, text, what="couldn't save the clean copy"):
         """Say what couldn't be saved, and offer to send in what went wrong (the tester,
         2026-11-07: Snow White failed four times at about the same spot, and nobody
         could see why)."""
@@ -4369,7 +4415,7 @@ class App(tk.Tk):
         path = APP_DATA / f"CleanView Play couldn't save {time.strftime('%Y-%m-%d %H-%M')}.json"
         try:
             path.write_text(json.dumps({"app": "CleanView Play", "version": _app_version(),
-                                        "what": "couldn't save the clean copy",
+                                        "what": what,
                                         "note": details.replace(str(Path.home()), "~")},
                                        indent=1), encoding="utf8")
         except OSError:
@@ -6631,6 +6677,8 @@ class App(tk.Tk):
         what = "Saving the cop" if self.jobs and self.jobs[0].get("copy") else \
             "Saving the clean cop"
         self.show_working(what + ("ies…" if len(todo) > 1 else "y…"), todo)
+        engine.SAVING.clear()
+        self._saving_now = True
         self._start_work(self._render_thread)
 
     # ---------- a copy without cleaning (1.18.189) ----------

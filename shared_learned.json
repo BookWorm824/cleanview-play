@@ -1957,10 +1957,36 @@
    "notes": []
   },
   "the-rookie": {
-   "muted": [],
+   "muted": [
+    "i think that i have a girl crush",
+    "yeah can't wait to get horizontal",
+    "to wear a thong for authenticity",
+    "he used to talk directly to my chest",
+    "wow you went out to hollywood and hooked up with a starlet",
+    "bring it over to the house and then it'll be our place",
+    "are you are you and chris uh moving in together",
+    "look if you don't want to move in just tell chris that",
+    "the question is why don't i want to move in",
+    "chris it's not fair that we move in together",
+    "i know you're sleeping with the enemy",
+    "who gets a hotel room in the same city that you live in"
+   ],
    "kept": [],
    "ok_words": [],
-   "muted_for": {},
+   "muted_for": {
+    "i think that i have a girl crush": "samesex",
+    "yeah can't wait to get horizontal": "sexref",
+    "to wear a thong for authenticity": "sexref",
+    "he used to talk directly to my chest": "sexref",
+    "wow you went out to hollywood and hooked up with a starlet": "casual",
+    "bring it over to the house and then it'll be our place": "oppsex",
+    "are you are you and chris uh moving in together": "oppsex",
+    "look if you don't want to move in just tell chris that": "oppsex",
+    "the question is why don't i want to move in": "oppsex",
+    "chris it's not fair that we move in together": "oppsex",
+    "i know you're sleeping with the enemy": "oppsex",
+    "who gets a hotel room in the same city that you live in": "sexref"
+   },
    "scenes": [
     {
      "title": "The Rookie",
@@ -1984,8 +2010,103 @@
       "immodest"
      ],
      "why": "S1E1: in her underwear the morning after, just before the couple's morning-after talk"
+    },
+    {
+     "title": "The Rookie",
+     "episode": [
+      4,
+      3
+     ],
+     "after": "Don't call us. Uh, of course.",
+     "from": "Order food, or...",
+     "before": "See, that's what I like about you.",
+     "action": "mute",
+     "kind": "Sexual reference",
+     "for": [
+      "sexref"
+     ],
+     "why": "S4E3: a couple home alone decides to order food first and make out while they wait (sound muted)"
+    },
+    {
+     "title": "The Rookie",
+     "episode": [
+      4,
+      9
+     ],
+     "after": "I mean, that's one of the many built-in perks",
+     "from": "Which, by the way, do you still feel",
+     "until": "if not proficient.",
+     "action": "mute",
+     "kind": "Sexual reference",
+     "for": [
+      "sexref"
+     ],
+     "why": "S4E9: Nolan and Bailey joke about how good Nolan is at intimacy (sound muted)"
+    },
+    {
+     "title": "The Rookie",
+     "episode": [
+      5,
+      15
+     ],
+     "after": "Nice to meet you. Yeah. You, too.",
+     "from": "She's pretty. Did you two ever...?",
+     "until": "Oh, once in high school, but I was an idiot.",
+     "action": "mute",
+     "kind": "Sexual reference",
+     "for": [
+      "sexref",
+      "casual"
+     ],
+     "why": "S5E15: Nolan is asked whether he ever slept with an old friend (sound muted)"
     }
    ],
+   "notes": []
+  },
+  "tracker": {
+   "muted": [
+    "when i'd go there to make out with guys",
+    "your safety was on and your fly was down",
+    "her and gray just had a huge fight",
+    "while everyone's pants were still on",
+    "guess who sneaks off in the night",
+    "like a guilty frat boy",
+    "you know what hon could you give him a break",
+    "uh these are not the type of pics you'd want to get out",
+    "we go grab a drink or a little somethin' somethin'",
+    "he's got major epstein vibes what the hell",
+    "whatever he's willing to pay for maybe",
+    "think our guy had a wandering eye before the wedding day",
+    "decides to ditch this car and run off with the new girl",
+    "find out who she's been running around on him with so",
+    "he ever do that before not since we moved in together",
+    "she's already moved into redford's house",
+    "did katie and dylan live together",
+    "yeah i have a key to their place"
+   ],
+   "kept": [],
+   "ok_words": [],
+   "muted_for": {
+    "when i'd go there to make out with guys": "sexref",
+    "your safety was on and your fly was down": "crude",
+    "her and gray just had a huge fight": "samesex",
+    "while everyone's pants were still on": "sexref",
+    "guess who sneaks off in the night": "casual",
+    "like a guilty frat boy": "casual",
+    "you know what hon could you give him a break": "samesex",
+    "uh these are not the type of pics you'd want to get out": "sexref",
+    "we go grab a drink or a little somethin' somethin'": "sexref",
+    "he's got major epstein vibes what the hell": "sexref",
+    "whatever he's willing to pay for maybe": "sexref",
+    "think our guy had a wandering eye before the wedding day": "casual",
+    "decides to ditch this car and run off with the new girl": "casual",
+    "find out who she's been running around on him with so": "casual",
+    "he ever do that before not since we moved in together": "oppsex",
+    "she's already moved into redford's house": "oppsex",
+    "did katie and dylan live together": "oppsex",
+    "yeah i have a key to their place": "oppsex"
+   },
+   "scenes": [],
    "notes": []
   }
  },
