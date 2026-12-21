@@ -278,6 +278,9 @@ touch", then "keeping clean view as a save program only add a play now feature f
   not in cvcore, so `cvlive.subtitle_mutes` calls `cut_off_god`, `lone_shoot` and
   `cut_off_swears` itself: a new finder added beside `bare_god` in cleanview.py has to be added
   there too.
+  CleanView 1.18.205 merged (1.0.116): the same harmless phrases left alone as in CleanListen
+  1.17.118 (cvcore word rules only; cvlive.py picks them up through find_language). Its new
+  "Two computers: the work diary" section came with it; here the app name is `play`.
   Its age and word boxes sit right under the tick (1.0.94, 2026-12-05; the owner: "should we
   have a small tick box like cleanstream right next to turning on?", then "Yes, linked"):
   `_live_ticks` (run once step 2 is built) fills `live_box` with a "Filtering for" age choice on
@@ -2704,6 +2707,13 @@ share ideas and some code lineage (`cvcore.py` started as CleanListen's core).
   for "Sacagawea" (`starts_name`, names only, offered unticked). 17 lines taught. Left alone: the
   strong word heard where the subtitles say "Back seat clear", "Park View at 7th" and "What now?"
   (likely misheard, but muting an ordinary word is safer than letting a real one through).
+- Like CleanListen 1.17.118 (1.18.205, 2026-12-21; its word check, test_cleanlisten_words, found
+  17 differences once CleanListen had 1.18.204's words): "kinky" hair, a ship's or a last
+  "screw" (`SCREW_DISMISS_NOT_PREV/NEXT`), "screwed up" next to paper, a face, a door or "high"
+  (`screw_literal`, only the word just before or after, as lines here have no sentence ends),
+  "my own small fry", "his puny might", "putz around"; "bejesus" without "the". Over 303,448
+  past lines this dropped only "I was once a small fry like you" (Gummi Bears), put back: "a"
+  is not in `SAID_AT_NOT_AFTER`.
 - A save stuck at 96% on a season's last episode, twice (1.18.204, 2026-12-19; the owner, on
   her laptop, with Smaller; then "can we make a way to save what is done so far and also tell
   what is wrong", "maybe a report to you also"). Nothing from it reached this PC, so the cause
@@ -4840,6 +4850,21 @@ word finders and fails on any difference that isn't listed as on purpose (`SLANG
 `CL_ONLY_SEXUAL`, `CV_ONLY`) or as waiting for CleanListen (`WAITING_ON_CLEANLISTEN`; it
 fails again when one is fixed there, so the list stays true). New filter tick boxes count
 too: a filter added here is wanted in CleanListen and CleanRead.
+
+## Two computers: the work diary
+
+Two computers work on the Clean apps (2026-12-21, the owner). What each one changes is written in
+the diary, a Google Drive folder "Clean apps diary" (on the first PC: `G:\My Drive\Cleaning
+up\Clean apps diary`; on another, wherever the shared folder's shortcut syncs). Its
+`HOW THIS WORKS.txt` has the details. In short:
+
+- **Before starting work**: `python diary.py new play` (only what's new since this chat last
+  read it on this computer; not the whole diary).
+- **After every change** (a fix built, a release, words sent on, work left half-done):
+  `python diary.py add play "what, which files, version, released or not"`.
+- **Before releasing**: read new entries again and `git pull`: the other computer may have
+  released first. Two computers must never release the same version number.
+- No names, emails, keys or spelled-out swears in entries.
 
 ## Releasing
 

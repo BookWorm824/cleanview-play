@@ -75,12 +75,14 @@ CV_ONLY = {"thank god", "thank the lord", "praise the lord"}   # CleanView mutes
 # out") waited here until CleanListen 1.17.52 had it, the same day
 # "screwed up" (messed up) is a mild word here since 1.18.193 (her Tracker S1 report)
 # "son of a" is muted with the swear after it here since 1.18.194 (the owner, 2026-12-10)
-WAITING_ON_CLEANLISTEN = {"We tried something kinky with the handcuffs.",   # "kinky", 1.18.203
-                          "He screwed him up good.", "I screwed up the order", "I screwed up.",
-                          "She\u2019s a son of a b****.", "She\u2019s a son of a bitch."}
+WAITING_ON_CLEANLISTEN = set()      # all in CleanListen 1.17.118 (2026-12-21)
 # CleanListen mutes these too, but by where its sentences end (darn_oath's `breaks`), which
 # this check doesn't give it; CleanView, without sentence ends here, goes by the next word
-SAME_WITH_SENTENCE_ENDS = {"Darn her! She took it.", "Darn her. She took it."}
+SAME_WITH_SENTENCE_ENDS = {"Darn her! She took it.", "Darn her. She took it.",
+                           # CleanListen mutes "small fry" said at someone only after a word
+                           # like "move" or at a sentence start; here a line can start with it
+                           # ("Small fry." in Gummi Bears), so anything but "my own small fry"
+                           "Wait, small fry!"}
 
 
 def load_cleanlisten():

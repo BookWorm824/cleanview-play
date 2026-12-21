@@ -339,6 +339,13 @@ INNOCENT_NEXT = {
                  # (Call the Midwife, 2026-11-17)
                  "titty": {"bird", "birds"},
                  "boob": {"tube", "tubes"},                   # the television (1.18.203)
+                 # as CleanListen 1.17.118: "his puny might" (weak, not a name), "putz around"
+                 "puny": {"might", "self", "selves", "hold", "strength", "force", "forces",
+                          "effort", "efforts", "attempt", "attempts", "power", "powers",
+                          "resistance", "light", "flame", "fire", "wall", "walls", "tree",
+                          "trees", "plant", "plants", "crop", "crops", "boat", "ship", "weapon",
+                          "weapons", "sum", "salary"},
+                 "putz": {"around", "about"}, "putzes": {"around", "about"},
                  "peckers": {"up"}, "pecker": {"up"}, "horny": {"toad", "toads"},
                  # CleanListen 1.17.57 (ten classics, 2026-11-17): "all pricks of conscience",
                  # "if people wouldn't twit me about my looks", sewing ("darned his own socks")
@@ -624,7 +631,7 @@ MINCED_SLANG = [re.compile(p) for p in (
     r"(oh|aw|ah|ahh|aww|mm|hmm) (fudge|shoot|sugar)\b(?! (me|him|her|us|them|it|the|at|your|my|a)\b)",
     # "scare the bejesus out of him" (The Rookie S5E20; her tick, 1.18.204), "Fork me." (S5E6)
     # (one word, or after "the": never "his name will be Jesus")
-    r"(the )?bejee?[sz]us\b", r"the be jesus\b", r"fork (me|you)\b(?! (over|a|an|some|the|that|one))",
+    r"bejee?[sz]us\b", r"the be jesus\b", r"fork (me|you)\b(?! (over|a|an|some|the|that|one))",
     r"gee (whiz|whizz|willikers|whillikers|wilikers)\b", r"jeepers creepers\b",
     r"(diddly|diddley|diddlee|doodly|jack) squat\b",          # "jack squat" = "jack shit"
     # "Blast it!", "blast you", "oh blast", "blast and damnation" (with "blasted", 2026-11-14),
@@ -817,6 +824,49 @@ SCREW_DISMISS = re.compile(
     r"he|she|first|next|again|carefully|slowly|firmly|gently|hard|right|left)\b)[a-z']+\b"
     r"(?! (in|into|on|onto|back|down|together|tight|tightly|up|off|out|shut|to|around|"
     r"firmly|securely|loose)\b)")
+
+
+# ... nor a ship's screw, a miser or the last screw of a job, as CleanListen 1.17.118 ("the
+# ship's screw churned", "a wicked old screw", "He turned the last screw. Tim said so.")
+SCREW_DISMISS_NOT_PREV = {"its", "his", "her", "my", "your", "their", "our", "twin", "double",
+                          "single", "steel", "brass", "metal", "iron", "wooden", "wood", "set",
+                          "small", "little", "tiny", "long", "short", "big", "large", "last",
+                          "final", "first", "second", "third", "thumb", "two", "three", "four",
+                          "some", "with", "by", "missing", "rusty", "propeller", "cork", "ship's",
+                          "to", "old", "wicked", "mean", "stingy"}
+SCREW_DISMISS_NOT_NEXT = {"propeller", "propellers", "press", "presses", "steamer", "steamers",
+                          "worm", "worms", "pine", "pines", "pile", "piles", "eye", "eyes",
+                          "plug", "plugs", "machine", "machines", "thread", "shaft", "boat",
+                          "ship", "turned", "turns", "turning", "revolving", "churned", "loosened",
+                          "held", "holds", "holding", "pieces", "boards", "planks", "metal"}
+# "screwed up" not the swear (as CleanListen): "his eyes screwed up against the sun", "a
+# screwed up piece of paper", "the door screwed up", "nobody screwed up high enough". Only
+# the word just before or just after, as lines here have no sentence ends ("I screwed up.
+# Open the door." is the swear).
+SCREW_LITERAL = {"eyes", "eye", "eyelids", "face", "faces", "mouth", "lips", "forehead", "brow",
+                 "brows", "nose", "features", "courage", "nerve", "paper", "papers", "note",
+                 "letter", "page", "wrapper", "napkin", "tissue", "envelope", "handkerchief",
+                 "expression", "lid", "lids", "cap", "bolt", "bolts", "hinge", "hinges", "door",
+                 "doors", "window", "windows", "shutters", "box", "crate", "coffin", "high"}
+
+
+def screw_literal(words, i, j):
+    """Is words[i:j] (a "screwed up") a face, paper, courage or a door?"""
+    after = words[j:j + 3]
+    return (i and words[i - 1] in SCREW_LITERAL) or words[j:j + 1] and (
+        after[0] in SCREW_LITERAL or after[0] in ("piece", "pieces", "ball", "sheet", "bit")
+        and after[1:2] == ["of"])
+
+
+# "kinky" hair, not the other kind (as CleanListen 1.17.118)
+KINKY_HAIR = {"hair", "hairs", "haired", "curls", "curl", "curly", "locks", "lock", "beard",
+              "beards", "wool", "woolly", "braids", "braid", "head", "heads", "coils", "mane",
+              "wire", "hose", "tail", "tails"}
+# "small fry" and "fat one" about children, fish or a letter ("my own small fry are asleep",
+# "the small fry of fish", "her soft warm fat one"), as CleanListen 1.17.118
+SAID_AT_NOT_AFTER = {"my", "own", "his", "her", "their", "our", "its", "the", "warm",
+                     "soft", "little", "of", "some", "those", "these", "all"}   # not "a": "I was once a
+#                     small fry like you" (Gummi Bears) is name-calling
 
 
 SCREWED_NOT_BEFORE = {"in", "into", "on", "onto", "down", "together", "shut", "tight", "tightly",
@@ -1335,6 +1385,8 @@ def find_language(words, cats, mine=()):
             return False
         if p[0] == "screw" and nxt in SCREW_FACE_WORDS:     # "screw her face up"
             return False
+        if p in (("small", "fry"), ("fat", "one")) and i and words[i - 1] in SAID_AT_NOT_AFTER:
+            return False                                    # "my own small fry are asleep"
         return p[-1] not in PHRASE_OBJECTS or nxt not in NOT_RUDE_NEXT
     while i < n:
         ph = next((p for p in mine if tuple(words[i:i + len(p)]) == p), None)
@@ -1369,6 +1421,8 @@ def find_language(words, cats, mine=()):
         k = body_slang(words, i, MILD_SLANG) if ("mild" in cats or "moderate" in cats) else 0
         if k and words[i] == "up" and i and words[i - 1] in UP_YOURS_NOT_AFTER:
             k = 0                                         # "you hold up yours" (of a deal)
+        if k and words[i].startswith("screw") and screw_literal(words, i, i + k):
+            k = 0                                         # "a screwed up piece of paper"
         if k:                                             # "yanking your chain"
             hits.append((i, i + k, "mild" if "mild" in cats else "moderate"))
             i += k
@@ -1381,7 +1435,10 @@ def find_language(words, cats, mine=()):
                 hits.append((i, i + len(ph), "mild" if "mild" in cats else "moderate"))
                 i += len(ph)
                 continue
-            if SCREW_DISMISS.match(" ".join(words[i:i + 3])):    # "Screw Tim." (just "screw")
+            if (SCREW_DISMISS.match(" ".join(words[i:i + 3]))    # "Screw Tim." (just "screw")
+                    and not (i and (words[i - 1] in SCREW_DISMISS_NOT_PREV
+                                    or words[i - 1].endswith("'s")))
+                    and (words[i + 1] if i + 1 < n else "") not in SCREW_DISMISS_NOT_NEXT):
                 hits.append((i, i + 1, "mild" if "mild" in cats else "moderate"))
                 i += 1
                 continue
@@ -1436,7 +1493,8 @@ def find_language(words, cats, mine=()):
                         old_word_innocent(words, i, wb)) or                         prev in INNOCENT_PREV.get(wb, ()) or (
                         wb == "dumb" and words[max(0, i - 2):i] == ["deaf", "and"]) or (
                         w in ("jesus", "christ") and reverent(words, i)) or (
-                        w == "gay" and gay_happy(words, i)):
+                        w == "gay" and gay_happy(words, i)) or (
+                        w == "kinky" and KINKY_HAIR & set(words[max(0, i - 5):i + 6])):
                     break        # "Moby Dick", "summa cum laude", "deaf and dumb", "a jerk of"
                 hits.append((i - son_of(words, i), i + 1, cat))
                 break

@@ -85,5 +85,23 @@ class Squat(unittest.TestCase):
         self.assertFalse(self.after("misheard: they say 'squad'"))
 
 
+class LikeCleanListen(unittest.TestCase):
+    """CleanListen 1.17.118 left these alone; so does CleanView now (2026-12-21)."""
+
+    def test_left_alone(self):
+        for t in ("his kinky black curls", "the ship's screw churned the water",
+                  "a wicked old screw, pursued the woman", "He turned the last screw. Tim said so.",
+                  "a screwed up piece of paper", "his eyes screwed up against the sun",
+                  "my own small fry are asleep", "her soft warm fat one, and led her",
+                  "with all his puny might", "putz around the house"):
+            self.assertEqual(found(t, "mild", "rude", "sexwords"), [], t)
+
+    def test_still_muted(self):
+        for t in ("I was once a small fry like you", "So, fat one, you would eat",
+                  "I screwed up. Open the door.", "Screw Tim.", "you puny pipsqueak",
+                  "What a putz", "It sounds very kinky"):
+            self.assertTrue(found(t, "mild", "rude", "sexwords"), t)
+
+
 if __name__ == "__main__":
     unittest.main()
